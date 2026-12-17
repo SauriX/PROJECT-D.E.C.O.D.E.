@@ -49,7 +49,7 @@ import com.github.nacabaro.vbhelper.utils.getBitmap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private data class EvolutionPictures(
+internal data class EvolutionPictures(
     val idle: ImageBitmap?,
     val name: ImageBitmap?,
 )
@@ -313,6 +313,7 @@ fun DigimonEditorScreen(
                                                 totalLosses = prepared.draft.totalLosses,
                                                 countdownMinutes = prepared.draft.countdownTotalMinutes,
                                                 totalTrophies = prepared.draft.totalTrophies,
+                                                discoveredSpeciesId = selected?.toCharaId,
                                             )
                                         ) {
                                             EditorSaveResult.Saved -> {
@@ -565,7 +566,7 @@ private fun EvolutionChoice(
 }
 
 @Composable
-private fun SpriteImage(bitmap: ImageBitmap?, width: Int, height: Int) {
+internal fun SpriteImage(bitmap: ImageBitmap?, width: Int, height: Int) {
     if (bitmap == null || width <= 0 || height <= 0) {
         return
     }
@@ -685,7 +686,7 @@ private fun issueMessage(issue: DigimonEditIssue): String {
     }
 }
 
-private fun decodeSprite(
+internal fun decodeSprite(
     context: android.content.Context,
     characterId: Long,
     deviceType: String,
@@ -742,7 +743,7 @@ private fun DigimonProgressDraft.describe(): String {
         "countdownMinutes=$countdownTotalMinutes"
 }
 
-private fun CharacterDtos.CharacterWithSprites.toDraft(totalTrophies: Int?): DigimonProgressDraft {
+internal fun CharacterDtos.CharacterWithSprites.toDraft(totalTrophies: Int?): DigimonProgressDraft {
     val minutes = transformationCountdown.coerceAtLeast(0)
     return DigimonProgressDraft(
         vitalPoints = vitalPoints,

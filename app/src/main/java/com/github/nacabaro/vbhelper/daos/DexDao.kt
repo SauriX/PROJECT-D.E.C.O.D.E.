@@ -21,6 +21,14 @@ interface DexDao {
 
     @Query(
         """
+        INSERT OR IGNORE INTO Dex(id, discoveredOn)
+        VALUES (:speciesId, :discoveredOn)
+        """
+    )
+    fun insertDiscoveredSpecies(speciesId: Long, discoveredOn: Long)
+
+    @Query(
+        """
         SELECT 
             c.id AS id,
             s.spriteIdle1 AS spriteIdle,

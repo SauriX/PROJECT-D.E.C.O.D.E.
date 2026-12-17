@@ -137,6 +137,12 @@ fun HomeScreen(
                     .padding(top = contentPadding.calculateTopPadding())
             ) {
                 Text(text = stringResource(R.string.adventure_empty_state))
+                Button(
+                    onClick = { navController.navigate(NavigationItems.DirectEvolve.route) },
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Text(stringResource(R.string.direct_evolve))
+                }
             }
         } else {
             Column(modifier = Modifier.padding(top = contentPadding.calculateTopPadding())) {
@@ -198,6 +204,14 @@ fun HomeScreen(
                         .padding(16.dp)
                 ) {
                     Text(text = "Send to VitalWear")
+                }
+                Button(
+                    onClick = { navController.navigate(NavigationItems.DirectEvolve.route) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(R.string.direct_evolve))
                 }
             }
         }

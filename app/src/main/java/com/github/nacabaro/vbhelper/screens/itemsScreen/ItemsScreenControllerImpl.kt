@@ -46,7 +46,7 @@ class ItemsScreenControllerImpl (
     }
 
     override fun applyItem(itemId: Long, characterId: Long, onCompletion: () -> Unit) {
-        if (CustomItemCatalog.isEvolution(itemId)) {
+        if (CustomItemCatalog.isCustom(itemId)) {
             return
         }
         context.lifecycleScope.launch {

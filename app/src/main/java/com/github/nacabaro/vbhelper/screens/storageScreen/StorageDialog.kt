@@ -4,13 +4,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +45,10 @@ fun StorageDialog(
     onSendToBracelet: () -> Unit,
     onClickSetActive: () -> Unit,
     onClickSendToAdventure: (time: Long) -> Unit,
+    onDirectEvolve: () -> Unit,
+    onEvo: () -> Unit,
+    onDev: () -> Unit,
+    onEditData: () -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val application = LocalContext.current.applicationContext as VBHelper
@@ -114,27 +118,51 @@ fun StorageDialog(
                         )
                     }
                 }
+                            Button(
+                                onClick = onDirectEvolve,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.direct_evolve))
+                            }
                             Row(
-                                horizontalArrangement = Arrangement.Center,
-                                modifier = Modifier
-                                    .fillMaxWidth()
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Button(
-                                    onClick = onSendToBracelet,
-                                    modifier = Modifier
-                                        .weight(1f)
+                                    onClick = onEvo,
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Text(text = stringResource(R.string.storage_send_to_watch))
+                                    Text(text = stringResource(R.string.sheet_evo))
                                 }
-                                Spacer(
-                                    modifier = Modifier
-                                        .padding(4.dp)
-                                )
                                 Button(
-                                    onClick = onClickSetActive,
+                                    onClick = onDev,
+                                    modifier = Modifier.weight(1f),
                                 ) {
-                                    Text(text = stringResource(R.string.storage_set_active))
+                                    Text(text = stringResource(R.string.sheet_dev))
                                 }
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                OutlinedButton(
+                                    onClick = onEditData,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(text = stringResource(R.string.sheet_edit_data))
+                                }
+                                OutlinedButton(
+                                    onClick = onSendToBracelet,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Text(text = stringResource(R.string.sheet_nfc))
+                                }
+                            }
+                            Button(
+                                onClick = onClickSetActive,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(text = stringResource(R.string.storage_set_active))
                             }
                 Button(
                     onClick = {

@@ -422,6 +422,17 @@ object CharacterDtos {
         val speciesId: Long,
     )
 
+    data class EvolutionEdge(
+        val fromId: Long,
+        val toId: Long,
+    )
+
+    data class HistoryStageRow(
+        val historyId: Long,
+        val stageId: Long,
+        val transformationDate: Long,
+    )
+
     class OutgoingEvolution(
         val evolutionId: Long,
         val fromCharaId: Long,

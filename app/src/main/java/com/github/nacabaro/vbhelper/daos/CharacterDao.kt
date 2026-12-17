@@ -138,4 +138,56 @@ interface CharacterDao {
         """
     )
     suspend fun getOutgoingEvolutions(speciesId: Long): List<CharacterDtos.OutgoingEvolution>
+
+    @Query(
+        """
+        SELECT
+            pt.id AS evolutionId,
+            pt.charaId AS fromCharaId,
+            pt.toCharaId AS toCharaId,
+            source.cardId AS cardId,
+            source.stage AS stage,
+            source.attribute AS attribute,
+            source.charaIndex AS charaIndex,
+            s.spriteIdle1 AS spriteIdle,
+            s.width AS spriteWidth,
+            s.height AS spriteHeight,
+            source.nameSprite AS nameSprite,
+            source.nameWidth AS nameWidth,
+            source.nameHeight AS nameHeight,
+            pt.requiredVitals AS requiredVitals,
+            pt.requiredTrophies AS requiredTrophies,
+            pt.requiredBattles AS requiredBattles,
+            pt.requiredWinRate AS requiredWinRate,
+            pt.changeTimerHours AS changeTimerHours,
+            pt.requiredAdventureLevelCompleted AS requiredAdventureLevelCompleted,
+            card.isBEm AS bemCard
+        FROM PossibleTransformations pt
+        JOIN CardCharacter source ON source.id = pt.charaId
+        JOIN CardCharacter dest ON dest.id = pt.toCharaId
+        JOIN Card card ON card.id = source.cardId
+        JOIN Sprite s ON s.id = source.spriteId
+        WHERE pt.toCharaId = :speciesId
+          AND source.cardId = dest.cardId
+          AND pt.charaId != pt.toCharaId
+        ORDER BY source.stage ASC, source.charaIndex ASC, pt.id ASC
+        """
+    )
+    suspend fun getIncomingEvolutions(speciesId: Long): List<CharacterDtos.OutgoingEvolution>
+
+    @Query(
+        """
+        SELECT pt.charaId AS fromId, pt.toCharaId AS toId
+        FROM PossibleTransformations pt
+        JOIN CardCharacter source ON source.id = pt.charaId
+        JOIN CardCharacter dest ON dest.id = pt.toCharaId
+        WHERE source.cardId = :cardId
+          AND dest.cardId = :cardId
+          AND pt.toCharaId IS NOT NULL
+        """
+    )
+    suspend fun getCardEvolutionEdges(cardId: Long): List<CharacterDtos.EvolutionEdge>
+
+    @Query("SELECT cardId FROM CardCharacter WHERE id = :speciesId")
+    suspend fun getSpeciesCardId(speciesId: Long): Long?
 }

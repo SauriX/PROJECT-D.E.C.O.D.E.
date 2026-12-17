@@ -55,8 +55,9 @@ fun ItemDialog(
             ) {
                 Row {
                     Box(modifier = Modifier) {
-                        if (CustomItemCatalog.isEvolution(item.id)) {
+                        if (CustomItemCatalog.isCustom(item.id)) {
                             EvoTextIcon(
+                                label = if (CustomItemCatalog.isDeEvolution(item.id)) "DEV" else "EVO",
                                 modifier = Modifier
                                     .size(96.dp)
                                     .align(Alignment.Center)
@@ -113,17 +114,19 @@ fun ItemDialog(
                             .fillMaxWidth()
                     )
                 }
-                Text(
-                    textAlign = TextAlign.Center,
-                    fontSize = MaterialTheme.typography.bodySmall.fontSize,
-                    fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
-                    text = stringResource(
-                        R.string.item_dialog_you_have_quantity,
-                        item.quantity
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                )
+                if (!CustomItemCatalog.isDeEvolution(item.id)) {
+                    Text(
+                        textAlign = TextAlign.Center,
+                        fontSize = MaterialTheme.typography.bodySmall.fontSize,
+                        fontFamily = MaterialTheme.typography.bodySmall.fontFamily,
+                        text = stringResource(
+                            R.string.item_dialog_you_have_quantity,
+                            item.quantity
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                    )
+                }
 
                 Row (
                     horizontalArrangement = Arrangement.Center,

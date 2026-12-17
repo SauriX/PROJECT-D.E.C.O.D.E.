@@ -28,8 +28,9 @@ fun ItemElement(
             .aspectRatio(1f)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (CustomItemCatalog.isEvolution(item.id)) {
+            if (CustomItemCatalog.isCustom(item.id)) {
                 EvoTextIcon(
+                    label = if (CustomItemCatalog.isDeEvolution(item.id)) "DEV" else "EVO",
                     modifier = Modifier
                         .size(96.dp)
                         .align(Alignment.Center)

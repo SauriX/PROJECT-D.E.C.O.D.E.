@@ -93,6 +93,24 @@ sealed class NavigationItems(
         R.string.nav_adventure
     )
 
+    object EvoSelect : NavigationItems(
+        "EvoSelect",
+        R.drawable.baseline_edit_24,
+        R.string.evolution_title
+    )
+
+    object DirectEvolve : NavigationItems(
+        "DirectEvolve",
+        R.drawable.baseline_edit_24,
+        R.string.direct_evolve_title
+    )
+
+    object DevSelect : NavigationItems(
+        "DevSelect",
+        R.drawable.baseline_edit_24,
+        R.string.dev_title
+    )
+
     object EditDigimon : NavigationItems(
         "EditDigimon/{characterId}?fromEvo={fromEvo}",
         R.drawable.baseline_edit_24,

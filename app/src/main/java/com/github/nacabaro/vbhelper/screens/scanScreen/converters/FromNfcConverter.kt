@@ -130,6 +130,13 @@ class FromNfcConverter (
             )
         }
 
+        database
+            .dexDao()
+            .insertDiscoveredSpecies(
+                cardCharData.id,
+                System.currentTimeMillis(),
+            )
+
         addTransformationHistoryToDatabase(
             characterId = characterId,
             nfcCharacter = nfcCharacter,

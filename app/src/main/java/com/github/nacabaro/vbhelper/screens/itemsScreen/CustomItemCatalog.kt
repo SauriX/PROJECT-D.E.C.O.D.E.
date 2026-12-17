@@ -26,7 +26,14 @@ object CustomItemCatalog {
     const val GRANT_INITIAL_TEST_EVO = true
     const val INITIAL_TEST_EVO_QUANTITY = 4
 
+    const val DEV_ID = -2L
+    const val DEV_ICON_CODE = Int.MIN_VALUE + 1
+
     fun isEvolution(itemId: Long): Boolean = itemId == EVO_ID
+
+    fun isDeEvolution(itemId: Long): Boolean = itemId == DEV_ID
+
+    fun isCustom(itemId: Long): Boolean = isEvolution(itemId) || isDeEvolution(itemId)
 
     fun evolutionItem(
         name: String,
@@ -41,6 +48,22 @@ object CustomItemCatalog {
             itemLength = 0,
             price = EVO_PRICE,
             quantity = quantity.coerceAtLeast(0),
+            itemType = ItemType.CUSTOM,
+        )
+    }
+
+    /**
+     * DEV is not sold and has no owned quantity. It is always available from My Items.
+     */
+    fun deEvolutionItem(name: String, description: String): ItemDtos.ItemsWithQuantities {
+        return ItemDtos.ItemsWithQuantities(
+            id = DEV_ID,
+            name = name,
+            description = description,
+            itemIcon = DEV_ICON_CODE,
+            itemLength = 0,
+            price = 0,
+            quantity = 0,
             itemType = ItemType.CUSTOM,
         )
     }

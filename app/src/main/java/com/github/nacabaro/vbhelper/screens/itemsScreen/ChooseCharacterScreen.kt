@@ -22,6 +22,7 @@ import com.github.nacabaro.vbhelper.components.TopBanner
 import com.github.nacabaro.vbhelper.diagnostics.CrashDebugLog
 import com.github.nacabaro.vbhelper.di.VBHelper
 import com.github.nacabaro.vbhelper.domain.items.ItemType
+import com.github.nacabaro.vbhelper.navigation.NavigationItems
 import com.github.nacabaro.vbhelper.dtos.CharacterDtos
 import com.github.nacabaro.vbhelper.dtos.ItemDtos
 import com.github.nacabaro.vbhelper.source.StorageRepository
@@ -96,6 +97,9 @@ fun ChooseCharacterScreen(
             navController.navigate(
                 "EditDigimon/$characterToUse?fromEvo=true"
             )
+            selectedCharacter = null
+        } else if (CustomItemCatalog.isDeEvolution(itemId)) {
+            navController.navigate(NavigationItems.DevSelect.route)
             selectedCharacter = null
         } else {
             itemsScreenController.applyItem(itemId, characterToUse) {

@@ -36,6 +36,8 @@ fun MyItems(
     val evoQuantity by application.container.customItemInventory.evoQuantity.collectAsState(0)
     val evoName = stringResource(R.string.item_evo_name)
     val evoDescription = stringResource(R.string.item_evo_description)
+    val devName = stringResource(R.string.item_dev_name)
+    val devDescription = stringResource(R.string.item_dev_description)
     val myItems = buildList {
         if (evoQuantity > 0) {
             add(
@@ -46,7 +48,8 @@ fun MyItems(
                 )
             )
         }
-        addAll(ownedItems.filter { item -> !CustomItemCatalog.isEvolution(item.id) })
+        add(CustomItemCatalog.deEvolutionItem(devName, devDescription))
+        addAll(ownedItems.filter { item -> !CustomItemCatalog.isCustom(item.id) })
     }
 
     var selectedElementIndex by remember { mutableStateOf<Int?>(null) }
@@ -81,15 +84,18 @@ fun MyItems(
                 item = myItems[selectedElementIndex!!],
                 onClickUse = {
                     val selectedItem = myItems[selectedElementIndex!!]
-                    navController
-                        .navigate(
-                            NavigationItems
-                                .ApplyItem.route
-                                .replace(
-                                    "{itemId}",
-                                    selectedItem.id.toString()
-                                )
+                    if (CustomItemCatalog.isEvolution(selectedItem.id)) {
+                        navController.navigate(NavigationItems.EvoSelect.route)
+                    } else if (CustomItemCatalog.isDeEvolution(selectedItem.id)) {
+                        navController.navigate(NavigationItems.DevSelect.route)
+                    } else {
+                        navController.navigate(
+                            NavigationItems.ApplyItem.route.replace(
+                                "{itemId}",
+                                selectedItem.id.toString(),
+                            )
                         )
+                    }
                     selectedElementIndex = null
                 },
                 onClickCancel = { selectedElementIndex = null }

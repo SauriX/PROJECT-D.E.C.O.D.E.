@@ -145,6 +145,26 @@ fun StorageScreen(
                         )
                     selectedCharacter = null
                 },
+                onDirectEvolve = {
+                    val characterId = selectedCharacter!!
+                    selectedCharacter = null
+                    navController.navigate("DirectEvolve?characterId=$characterId")
+                },
+                onEvo = {
+                    val characterId = selectedCharacter!!
+                    selectedCharacter = null
+                    navController.navigate("EvoSelect?characterId=$characterId")
+                },
+                onDev = {
+                    val characterId = selectedCharacter!!
+                    selectedCharacter = null
+                    navController.navigate("DevSelect?characterId=$characterId")
+                },
+                onEditData = {
+                    val characterId = selectedCharacter!!
+                    selectedCharacter = null
+                    navController.navigate("EditDigimon/$characterId?fromEvo=false")
+                },
                 onClickDelete = {
                     storageScreenController
                         .deleteCharacter(

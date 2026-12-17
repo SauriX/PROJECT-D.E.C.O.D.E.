@@ -37,6 +37,9 @@ import com.github.nacabaro.vbhelper.screens.adventureScreen.AdventureScreen
 import com.github.nacabaro.vbhelper.screens.adventureScreen.AdventureScreenControllerImpl
 import com.github.nacabaro.vbhelper.screens.cardScreen.CardAdventureScreen
 import com.github.nacabaro.vbhelper.screens.editor.DigimonEditorScreen
+import com.github.nacabaro.vbhelper.screens.editor.DevSelectorScreen
+import com.github.nacabaro.vbhelper.screens.editor.DirectEvolutionScreen
+import com.github.nacabaro.vbhelper.screens.editor.EvoSelectorScreen
 import com.github.nacabaro.vbhelper.screens.editor.DigimonEditorUnavailable
 import com.github.nacabaro.vbhelper.screens.settingsScreen.EditorDiagnosticsScreen
 import com.github.nacabaro.vbhelper.screens.cardScreen.CardScreenControllerImpl
@@ -178,6 +181,33 @@ fun AppNavigation(
                 )
             }
             composable(
+                route = "${NavigationItems.EvoSelect.route}?characterId={characterId}",
+                arguments = listOf(characterIdArgument()),
+            ) {
+                EvoSelectorScreen(
+                    navController = navController,
+                    characterId = it.arguments?.getLong("characterId").selectedCharacterId(),
+                )
+            }
+            composable(
+                route = "${NavigationItems.DevSelect.route}?characterId={characterId}",
+                arguments = listOf(characterIdArgument()),
+            ) {
+                DevSelectorScreen(
+                    navController = navController,
+                    characterId = it.arguments?.getLong("characterId").selectedCharacterId(),
+                )
+            }
+            composable(
+                route = "${NavigationItems.DirectEvolve.route}?characterId={characterId}",
+                arguments = listOf(characterIdArgument()),
+            ) {
+                DirectEvolutionScreen(
+                    navController = navController,
+                    characterId = it.arguments?.getLong("characterId").selectedCharacterId(),
+                )
+            }
+            composable(
                 route = NavigationItems.EditDigimon.route,
                 arguments = listOf(
                     navArgument("characterId") { type = NavType.StringType },
@@ -218,4 +248,13 @@ fun AppNavigation(
             }
         }
     }
+}
+
+private fun characterIdArgument() = navArgument("characterId") {
+    type = NavType.LongType
+    defaultValue = -1L
+}
+
+private fun Long?.selectedCharacterId(): Long? {
+    return if (this == null || this < 0L) null else this
 }

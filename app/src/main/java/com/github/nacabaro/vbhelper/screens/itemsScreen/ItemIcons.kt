@@ -14,13 +14,13 @@ import com.github.nacabaro.vbhelper.R
  * Temporary EVO mark. Replace this composable when a graphic asset is added.
  */
 @Composable
-fun EvoTextIcon(modifier: Modifier = Modifier) {
+fun EvoTextIcon(modifier: Modifier = Modifier, label: String = "EVO") {
     Box(
         modifier = modifier,
         contentAlignment = Alignment.Center,
     ) {
         Text(
-            text = "EVO",
+            text = label,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,

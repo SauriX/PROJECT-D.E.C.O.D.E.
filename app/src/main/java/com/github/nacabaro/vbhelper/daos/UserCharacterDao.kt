@@ -233,6 +233,22 @@ interface UserCharacterDao {
     )
     fun insertTransformation(monId: Long, stage: Int, dimId: Long, transformationDate: Long)
 
+    @Query(
+        """
+        SELECT t.id AS historyId, t.stageId AS stageId, t.transformationDate AS transformationDate
+        FROM TransformationHistory t
+        WHERE t.monId = :monId
+        ORDER BY t.transformationDate ASC, t.id ASC
+        """
+    )
+    suspend fun getHistoryStages(monId: Long): List<CharacterDtos.HistoryStageRow>
+
+    @Query("DELETE FROM TransformationHistory WHERE monId = :monId AND id = :historyId")
+    suspend fun deleteHistoryRow(monId: Long, historyId: Long)
+
+    @Query("SELECT COUNT(*) FROM UserCharacter WHERE charId = :speciesId AND id != :userCharacterId")
+    suspend fun countOtherCharactersWithSpecies(speciesId: Long, userCharacterId: Long): Int
+
     @Upsert
     fun insertVitals(vararg vitalsHistory: VitalsHistory)
 
