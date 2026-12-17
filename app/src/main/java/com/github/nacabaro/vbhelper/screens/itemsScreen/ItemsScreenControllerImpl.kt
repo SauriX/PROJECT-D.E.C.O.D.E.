@@ -46,6 +46,9 @@ class ItemsScreenControllerImpl (
     }
 
     override fun applyItem(itemId: Long, characterId: Long, onCompletion: () -> Unit) {
+        if (CustomItemCatalog.isEvolution(itemId)) {
+            return
+        }
         context.lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 val item = getItem(itemId)

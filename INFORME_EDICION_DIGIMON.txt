@@ -1,0 +1,410 @@
+TAREA 003 — INVESTIGACION DEL SISTEMA DE EDICION DE DIGIMON
+Fecha: 17 de diciembre de 2026
+Alcance: repositorio e:\Proyectos\vbhelper
+Restriccion respetada: no se modifico codigo ni se implemento el editor.
+
+Conclusion
+  Si se pueden cambiar las estadisticas del ejemplar y escribirlas en la pulsera.
+  VBHelper no evoluciona al Digimon. Guarda los requisitos de la carta y deja
+  que el reloj los evalue al recibir el personaje. La carta original no hace
+  falta tocarla.
+
+================================================================================
+1. USERCARACTER
+================================================================================
+
+La tabla viva es UserCharacter (domain/device_data/UserCharacter.kt).
+No existe una columna de porcentaje de victorias ni de batallas totales.
+Esas cifras se calculan.
+
+Los unicos sitios que reescriben la fila despues de importarla son:
+  - ItemsScreenControllerImpl.updateCharacter, al aplicar un objeto.
+  - BattlesScreen, al cerrar una batalla online del personaje activo.
+La escritura pasa por UserCharacterDao.updateCharacter, que es un @Upsert
+de la fila completa.
+
+Edad, humor, trofeos, heridas, actividad y pulso solo se copian al leer el
+reloj (FromNfcConverter.insertCharacter) o un protobuf de VitalWear
+(VitalWearCharacterImporter). Despues nadie los modifica.
+
+Propiedad                         Tipo                         Que representa y donde cambia
+--------------------------------  ---------------------------  ----------------------------------------------
+transformationCountdown           Int                          Temporizador de evolucion, en minutos.
+                                                               Lectura NFC o VitalWear.
+                                                               Un objeto de icono 6 le suma itemLength.
+                                                               Si queda negativo, pasa a 0.
+                                                               En un VB, si queda en 0 o menos, se fuerza a 1.
+
+currentPhaseBattlesWon            Int                          Victorias de la fase actual.
+                                                               Lectura. La batalla online suma 1 si gana
+                                                               el personaje activo.
+
+currentPhaseBattlesLost           Int                          Derrotas de la fase actual.
+                                                               Lectura. La batalla online suma 1 si pierde.
+
+totalBattlesWon                   Int                          Victorias de por vida. Mismo camino que las
+                                                               de fase.
+
+totalBattlesLost                  Int                          Derrotas de por vida. Mismo camino que las
+                                                               de fase.
+
+(no existe)                       calculado                    Porcentaje de victorias. La interfaz lo pinta.
+                                                               vb-nfc-reader calcula otro valor, de fase,
+                                                               al serializar. Ver seccion 4.
+
+trophies                          Int                          Trofeos de la fase en VB.
+                                                               En BE este mismo campo es el PP de entrenamiento.
+                                                               Solo se asigna al importar.
+
+vitalPoints                       Int                          Vitales.
+                                                               Lectura. Un objeto de icono 8 suma itemLength
+                                                               y recorta a 0..9999.
+
+ageInDays                         Int                          Edad en dias. Solo al importar.
+                                                               La app no la incrementa. El reloj si.
+
+mood                              Int                          Humor. Solo al importar.
+
+injuryStatus                      NfcCharacter.InjuryStatus    Heridas. Solo al importar.
+                                                               None, Injury, InjuryHealed, InjuryTwo,
+                                                               InjuryTwoHealed, InjuryThree,
+                                                               InjuryThreeHealed, InjuryFour.
+
+activityLevel                     Int                          Nivel de actividad. Solo al importar.
+
+heartRateCurrent                  Int                          Pulso. Solo al importar.
+
+charId                            Long                         Especie: apunta a CardCharacter.id.
+                                                               El indice y la etapa que se escriben por NFC
+                                                               salen de esa fila, no de UserCharacter.
+                                                               Cambiar charId cambia el Digimon escrito.
+
+characterType                     DeviceType                   VBDevice, BEDevice o VitalWear.
+                                                               Decide el formato NFC.
+
+isActive                          Boolean                      Al leer se desactivan los demas y este queda
+                                                               activo.
+
+Al lado, y no dentro de UserCharacter:
+
+  VBCharacterData
+    generation     Int    Solo se rellena al leer una VB.
+    totalTrophies  Int    Acumulado de por vida. Distinto de UserCharacter.trophies.
+                           Tambien se escribe al reloj. Nadie lo actualiza despues
+                           de la lectura.
+
+  BECharacterData
+    trainingHp, trainingAp, trainingBp, remainingTrainingTimeInMinutes.
+    El limite de entrenamiento solo cambia con objetos de icono 7:
+    se suma itemLength y se corta en 6000 minutos.
+    rank se copia mal al leer: FromNfcConverter asigna rank desde abilityReset.
+
+  CardProgress.currentStage
+    Etapa de aventura de la carta. Se escribe en el reloj como
+    nextAdventureMissionStage. Es progreso, no la definicion del BIN,
+    y es compartida por todos los ejemplares de esa carta.
+
+  TransformationHistory y VitalsHistory
+    Se reenvian tal cual. No son las estadisticas editables de esta tarea.
+
+Porcentaje que muestra la pantalla
+  No es el del protocolo.
+
+  VBDiMHomeScreen
+    Fase: victorias de fase / (victorias de fase + derrotas de fase).
+    Total: si totalBattlesLost es 0, pinta "0.00 %". Tambien cuando hay
+    victorias y ninguna derrota. Un 100 % se ve como cero.
+
+  BEBEmHomeScreen y BEDiMHomeScreen
+    Las dos casillas usan totalBattlesLost == 0 como caso cero, y la de
+    fase divide los contadores de fase. El mismo 100 % se ve como cero.
+
+  vb-nfc-reader, NfcCharacter.getWinPercentage()
+    100 * victoriasDeFase / (victoriasDeFase + derrotasDeFase).
+    Division entera. 0 si no hay combates de fase. Resultado en un byte.
+    La app nunca llama a este metodo.
+
+================================================================================
+2. REQUISITOS DE EVOLUCION
+================================================================================
+
+PossibleTransformations es el catalogo de la carta, una fila por arco.
+Se llena solo en CardImportController.importEvoData.
+
+Campo                              Tipo    Origen
+---------------------------------  ------  --------------------------------------
+charaId                            Long    CardCharacter de origen.
+toCharaId                          Long    CardCharacter de destino.
+requiredVitals                     Int     requiredVitalValues del BIN.
+requiredTrophies                   Int     requiredTrophies del BIN.
+requiredBattles                    Int     requiredBattles del BIN.
+requiredWinRate                    Int     requiredWinRatio del BIN, entero 0..100.
+requiredAdventureLevelCompleted    Int     BEM: nivel del BIN, o 0 si el valor es 65535.
+                                           DiM: 14 si el destino es el jefe del ultimo
+                                           nivel; 0 en el resto.
+changeTimerHours                   Int     DiM: hoursUntilEvolution.
+                                           BEM: minutesUntilTransformation / 60.
+
+El dex (DexCharaDetailsDialog) solo los muestra:
+  "Tr: %d; Bt: %d; Vr: %d; Wr: %d%; Ct: %dh"
+  y "AdvLvl %d" con requiredAdventureLevelCompleted + 1.
+No hay ninguna comparacion con UserCharacter, ni en el dex ni en el escritor NFC.
+
+Se puede empujar el progreso sin alterar la carta:
+  editar la fila del ejemplar y, si la evolucion depende de la aventura,
+  CardProgress.currentStage.
+CardCharacter, los sprites y PossibleTransformations se quedan igual.
+Quien decide si evoluciona es la pulsera, despues de la escritura.
+
+changeTimerHours es el requisito importado del BIN. No es el temporizador
+del ejemplar. El temporizador que viaja al reloj es transformationCountdown,
+en minutos. La pantalla lo muestra en horas con division entera (minutos / 60)
+y, si esa division da 0, muestra los minutos.
+
+Cambiar charId para saltar a otra especie tambien se escribiria, porque el
+indice y la etapa salen de CardCharacter. Eso no cumple requisitos: sustituye
+al Digimon y puede dejar el historial incoherente. No hace falta para probar
+que el reloj acepta estadisticas editadas.
+
+================================================================================
+3. ESCRITURA NFC
+================================================================================
+
+Cadena
+  ScanScreenControllerImpl.characterToNfc
+    -> ToNfcConverter.characterToNfc
+    -> VBNfcCharacter o BENfcCharacter
+    -> TagCommunicator.prepareDIMForCharacter(dimId)
+    -> TagCommunicator.sendCharacter
+  Al terminar bien, WritingScreen borra el ejemplar local.
+  La copia de seguridad tiene que guardarse antes de escribir.
+  Volver a leer inserta una fila nueva. No actualiza la anterior.
+
+Seleccion de formato
+  characterType == BEDevice  -> BENfcCharacter
+  cualquier otro, incluida VitalWear -> VBNfcCharacter
+  El camino VB exige que exista VBCharacterData. Si no existe, getVbData().first()
+  falla. VitalWearCharacterImporter guarda el personaje como BEDevice, asi que
+  una importacion VitalWear se escribe como BE, no como VB.
+
+Campos comunes, copiados de UserCharacter en los dos dispositivos
+
+  Campo del reloj                      Origen                    Ancho
+  -----------------------------------  ------------------------  ------
+  ageInDays                            ageInDays                 byte con signo
+  mood                                 mood                      byte
+  vitalPoints                          vitalPoints               UShort
+  transformationCountdownInMinutes     transformationCountdown   UShort
+  injuryStatus                         injuryStatus              enum
+  currentPhaseBattlesWon               el mismo                  UShort
+  currentPhaseBattlesLost              el mismo                  UShort
+  totalBattlesWon                      el mismo                  UShort
+  totalBattlesLost                     el mismo                  UShort
+  activityLevel                        activityLevel             byte
+  heartRateCurrent                     heartRateCurrent          UByte
+
+dimId, charIndex, stage y attribute salen de la carta, no del ejemplar.
+nextAdventureMissionStage sale de CardProgress.currentStage.
+
+VB, ademas
+  trophies              UserCharacter.trophies
+  generation            VBCharacterData.generation
+  totalTrophies         VBCharacterData.totalTrophies
+  specialMissions       tabla SpecialMissions
+  appReserved2[0]       id interno de la fila Card, para reconocerla al releer
+  appReserved1          12 bytes en cero
+  historial             tiene que medir exactamente 9
+  vitales diarios       tienen que medir exactamente 7
+  La libreria llama validateTransformationHistory(9) y validateVitalHistory().
+  Si la longitud no coincide, lanza IllegalArgumentException y no escribe.
+
+BE, ademas
+  trainingPp            alias de trophies. Al escribir, UserCharacter.trophies
+                        entra en trainingPp. Al leer, nfcCharacter.trophies
+                        devuelve ese mismo PP. La pantalla lo etiqueta "Trophies".
+                        No hay un contador de trofeos distinto en BE.
+  trainingHp/Ap/Bp      BECharacterData
+  remainingTrainingTimeInMinutes
+  abilityRarity, abilityType, abilityBranch, abilityReset, rank
+  itemType, itemMultiplier, itemRemainingTime
+  characterCreationFirmwareVersion   minorVersion y majorVersion guardados
+  appReserved2          tres ceros. Al releer, la carta se busca por dimId.
+  otp0 y otp1           no se restauran. La lectura los guarda como cadena vacia
+                        y la escritura manda byteArrayOf(8). Un viaje de ida y
+                        vuelta no reconstruye el bloque original.
+  historial             tiene que medir exactamente 8
+  vitales diarios       exactamente 7
+
+Relleno del historial (ToNfcConverter.padTransformationArray)
+  Si hay menos de 8 entradas, la VB se rellena hasta 9 y el BE hasta 8,
+  con toCharIndex 255 y fecha 65535/255/255.
+  Si hay 8 o mas, se envia el arreglo tal cual y se ignora la longitud pedida.
+  Consecuencia: una VB con exactamente 8 evoluciones registradas no llega a 9
+  y la validacion de la libreria falla. Un historial de mas de 9 en VB, o de
+  mas de 8 en BE, tambien falla. El editor de estadisticas no debe recortar
+  ese historial. La prueba de escritura tiene que comprobar la longitud antes.
+
+FromNfcConverter
+  Crea un UserCharacter nuevo. No hace update del anterior.
+  En BE asigna rank desde abilityReset.
+  Anos de VitalsHistory fuera de 2021..2035 se guardan como 0.
+  Al escribir, un ano distinto de 2000 se reenvia; el 0 se queda en 0.
+  Los anos fuera de rango no sobreviven el viaje.
+
+Recorte silencioso al pasar a la trama
+  toUShort() se queda con los 16 bits bajos. Un valor por encima de 65535
+  cambia. Un negativo se convierte en un UShort grande (-1 pasa a 65535).
+  toByte() de la edad es un byte con signo. Una edad mayor de 127 puede
+  leerse despues como negativa en la app aunque el byte del reloj sea el
+  mismo patron de bits.
+
+================================================================================
+4. EDITOR SEGURO
+================================================================================
+
+Se puede hacer un editor local que luego use el escritor que ya existe.
+Los limites de abajo no estan centralizados. Los objetos aplican algunos.
+Una escritura directa a Room no los aplica.
+
+Accion                         Viable   Limite que hay que respetar
+-----------------------------  -------  ------------------------------------------
+Poner el temporizador          Si       Minutos, no horas.
+                                        En VB, el codigo de objetos no lo deja en 0:
+                                        lo sube a 1.
+                                        normalizeTransformationCountdownMinutes
+                                        haria lo mismo si la especie tiene evoluciones,
+                                        pero nadie la llama.
+                                        Negativo o mayor de 65535 se deforma al escribir.
+
+Sumar batallas                 Si       A los cuatro contadores, por separado.
+                                        Deben caber en 16 bits.
+                                        Conviene que las de fase no superen a las
+                                        totales. La app no lo comprueba.
+
+Victorias y derrotas           Si       No hay una columna de porcentaje.
+                                        Hay que guardar los cuatro enteros.
+
+Trofeos                        Si       En VB, trophies es el de la fase.
+                                        totalTrophies es el acumulado y tambien
+                                        se escribe. El editor tiene que tratarlos
+                                        como dos campos.
+                                        En BE, trophies es PP de entrenamiento.
+
+Vitales                        Si       Los objetos los dejan en 0..9999.
+                                        El protocolo admite hasta 65535.
+                                        El reloj puede volver a capar en 9999.
+
+Ver el porcentaje              Si       Calculado, no guardado.
+                                        Mostrar el de fase, entero:
+                                        100 * ganadasFase / (ganadasFase + perdidasFase),
+                                        o 0 si el denominador es 0.
+                                        Ese es getWinPercentage() de la libreria.
+                                        Avisar de que la pantalla actual muestra 0 %
+                                        cuando no hay derrotas.
+
+No hay campos calculados persistidos.
+
+La evolucion sigue dependiendo del reloj. Cumplir vitales, trofeos o PP,
+batallas, porcentaje de fase y etapa de aventura solo deja el ejemplar en
+condiciones de que la pulsera evolucione. Durante la prueba el reloj puede
+cambiar ademas la edad, el temporizador y, si evoluciona, el indice, la etapa
+y los contadores de fase.
+
+Que no debe hacer el editor
+  No modificar PossibleTransformations, CardCharacter ni los sprites.
+  No cambiar charId para forzar una especie.
+  No recortar TransformationHistory para "hacer sitio".
+  No asumir que VB y BE comparten trofeos, misiones especiales, entrenamiento
+  ni appReserved2.
+
+================================================================================
+5. PRUEBA PROPUESTA
+================================================================================
+
+Usar el flujo de lectura y escritura que ya existe.
+Hace falta la carta importada y los secretos NFC.
+Leer saca al personaje de la pulsera.
+
+  1. Importar el BIN de esa carta.
+  2. Leer el personaje. Anotar el id local.
+  3. Copiar fuera de la base, antes de cualquier cambio:
+     UserCharacter, el sidecar VB o BE, CardProgress, TransformationHistory,
+     VitalsHistory y, en VB, SpecialMissions.
+     Esa copia es el original.
+  4. Modificar solo la copia de trabajo: temporizador, vitales, trofeos,
+     victorias y derrotas de fase y totales.
+     Si el requisito de aventura no se cumple, subir currentStage de esa carta.
+     No tocar PossibleTransformations.
+  5. Mostrar el antes, el despues y el porcentaje de fase entero.
+     Ensenar al lado los requisitos del destino, sin marcarlos como cumplidos
+     por la app.
+  6. Escribir con el flujo actual: preparar DiM y enviar.
+     Comprobar antes que el historial mida 9 en VB u 8 en BE.
+     Si la escritura falla, el ejemplar puede haberse quedado fuera de la
+     pulsera. Hay que poder restaurar desde la copia del paso 3.
+  7. Volver a leer. La fila nueva es otra. La anterior se borra al confirmar
+     la escritura.
+  8. Comparar la copia del paso 3 con la lectura nueva.
+     Deben coincidir los campos editados que el reloj no recalcula.
+     Si evoluciono, el charIndex sera el destino y los contadores de fase
+     pueden haber vuelto a cero.
+     El catalogo de la carta (PossibleTransformations y CardCharacter) debe
+     seguir igual.
+     En BE, otp y rank no sirven como prueba de igualdad: el conversor ya
+     no los conserva.
+
+================================================================================
+6. CODIGO REUTILIZABLE
+================================================================================
+
+  UserCharacter y UserCharacterDao.updateCharacter
+    Persistir el ejemplar editado.
+
+  ToNfcConverter.characterToNfc
+    Unica traduccion de Room a la trama. No duplicarla.
+
+  FromNfcConverter.addCharacter / addCharacterUsingCard
+    Lectura de vuelta. Crea fila nueva.
+
+  ScanScreenControllerImpl
+    onClickRead, onClickCheckCard, onClickWrite, characterToNfc.
+    Ya encadena preparar DiM y enviar, y distingue NFC-A de HCE.
+
+  CharacterDao.getEvolutionRequirementsForCard
+    Mostrar los requisitos del destino. No evalua nada.
+
+  ItemsScreenControllerImpl
+    Referencia de los recortes de vitales (0..9999), del temporizador
+    (no dejarlo en 0 en VB) y del limite de entrenamiento BE (6000).
+    No sirve como editor: solo suma deltas de objetos.
+
+  NfcCharacter.getWinPercentage, en vb-nfc-reader
+    Formula de porcentaje que el protocolo considera, sobre la fase.
+    No reimplementarla con la de la pantalla, que falla en el 100 %.
+
+  vb-nfc-reader TagCommunicator.sendCharacter y prepareDIMForCharacter
+    Serializacion, checksum y validacion de longitudes. No reescribir la trama.
+
+No reutilizar como editor
+  BattlesScreen: solo incrementa un contador del personaje activo tras una
+  batalla online, y el ganador sale de un servidor.
+  DexCharaDetailsDialog: solo presenta texto.
+  domain/Evolutions.kt: no esta en AppDatabase.
+
+================================================================================
+7. LIMITES QUE CONDICIONAN LA PRUEBA
+================================================================================
+
+  La app no evoluciona. Solo puede dejar las estadisticas listas.
+  El reloj es quien acepta o rechaza la trama y quien evoluciona.
+  Leer el personaje lo saca del dispositivo antes de saber si la carta existe.
+  Escribirlo, si sale bien, borra la fila local.
+  Una VB con historial de longitud distinta de 9, o un BE distinto de 8,
+  no pasa la validacion de la libreria.
+  El viaje BE no conserva OTP.
+  El porcentaje de la interfaz miente cuando no hay derrotas.
+  Trofeos en BE son PP. En VB hay dos contadores.
+  La etapa de aventura es de la carta, no del ejemplar. Cambiarla afecta
+  a la proxima escritura de cualquier personaje de esa carta.
+
+Fin del informe.

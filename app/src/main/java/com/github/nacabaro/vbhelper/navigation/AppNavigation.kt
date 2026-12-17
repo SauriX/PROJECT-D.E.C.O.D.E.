@@ -13,9 +13,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.github.nacabaro.vbhelper.di.VBHelper
 import com.github.nacabaro.vbhelper.screens.BattlesScreen
 import com.github.nacabaro.vbhelper.screens.cardScreen.CardsScreen
@@ -34,6 +36,9 @@ import com.github.nacabaro.vbhelper.screens.settingsScreen.SettingsScreenControl
 import com.github.nacabaro.vbhelper.screens.adventureScreen.AdventureScreen
 import com.github.nacabaro.vbhelper.screens.adventureScreen.AdventureScreenControllerImpl
 import com.github.nacabaro.vbhelper.screens.cardScreen.CardAdventureScreen
+import com.github.nacabaro.vbhelper.screens.editor.DigimonEditorScreen
+import com.github.nacabaro.vbhelper.screens.editor.DigimonEditorUnavailable
+import com.github.nacabaro.vbhelper.screens.settingsScreen.EditorDiagnosticsScreen
 import com.github.nacabaro.vbhelper.screens.cardScreen.CardScreenControllerImpl
 import com.github.nacabaro.vbhelper.screens.settingsScreen.CreditsScreen
 import com.github.nacabaro.vbhelper.screens.spriteViewer.SpriteViewerControllerImpl
@@ -171,6 +176,34 @@ fun AppNavigation(
                 CreditsScreen(
                     navController = navController
                 )
+            }
+            composable(
+                route = NavigationItems.EditDigimon.route,
+                arguments = listOf(
+                    navArgument("characterId") { type = NavType.StringType },
+                    navArgument("fromEvo") {
+                        type = NavType.BoolType
+                        defaultValue = false
+                    }
+                )
+            ) {
+                val characterId = it.arguments?.getString("characterId")?.toLongOrNull()
+                val fromEvo = it.arguments?.getBoolean("fromEvo") ?: false
+                if (characterId != null) {
+                    DigimonEditorScreen(
+                        navController = navController,
+                        characterId = characterId,
+                        consumeEvoOnSave = fromEvo,
+                    )
+                } else {
+                    DigimonEditorUnavailable(
+                        navController = navController,
+                        detail = "Navigation argument characterId was missing or not a number",
+                    )
+                }
+            }
+            composable(NavigationItems.EditorDiagnostics.route) {
+                EditorDiagnosticsScreen(navController = navController)
             }
             composable(NavigationItems.CardAdventure.route) {
                 val cardId = it.arguments?.getString("cardId")

@@ -87,4 +87,55 @@ interface CharacterDao {
     """
     )
     fun getEvolutionRequirementsForCard(characterId: Long): Flow<List<CharacterDtos.EvolutionRequirementsWithSpritesAndObtained>>
+
+    @Query(
+        """
+        SELECT
+            d.id AS cardId,
+            d.name AS cardName,
+            d.isBEm AS bemCard,
+            uc.charId AS speciesId
+        FROM UserCharacter uc
+        JOIN CardCharacter c ON c.id = uc.charId
+        JOIN Card d ON d.id = c.cardId
+        WHERE uc.id = :userCharacterId
+        """
+    )
+    suspend fun getCharacterCardContext(userCharacterId: Long): CharacterDtos.CharacterCardContext?
+
+    @Query(
+        """
+        SELECT
+            pt.id AS evolutionId,
+            pt.charaId AS fromCharaId,
+            pt.toCharaId AS toCharaId,
+            dest.cardId AS cardId,
+            dest.stage AS stage,
+            dest.attribute AS attribute,
+            dest.charaIndex AS charaIndex,
+            s.spriteIdle1 AS spriteIdle,
+            s.width AS spriteWidth,
+            s.height AS spriteHeight,
+            dest.nameSprite AS nameSprite,
+            dest.nameWidth AS nameWidth,
+            dest.nameHeight AS nameHeight,
+            pt.requiredVitals AS requiredVitals,
+            pt.requiredTrophies AS requiredTrophies,
+            pt.requiredBattles AS requiredBattles,
+            pt.requiredWinRate AS requiredWinRate,
+            pt.changeTimerHours AS changeTimerHours,
+            pt.requiredAdventureLevelCompleted AS requiredAdventureLevelCompleted,
+            card.isBEm AS bemCard
+        FROM PossibleTransformations pt
+        JOIN CardCharacter source ON source.id = pt.charaId
+        JOIN CardCharacter dest ON dest.id = pt.toCharaId
+        JOIN Card card ON card.id = dest.cardId
+        JOIN Sprite s ON s.id = dest.spriteId
+        WHERE pt.charaId = :speciesId
+          AND dest.cardId = source.cardId
+          AND pt.toCharaId IS NOT NULL
+        ORDER BY dest.stage ASC, dest.charaIndex ASC, pt.id ASC
+        """
+    )
+    suspend fun getOutgoingEvolutions(speciesId: Long): List<CharacterDtos.OutgoingEvolution>
 }

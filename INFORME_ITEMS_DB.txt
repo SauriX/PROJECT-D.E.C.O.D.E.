@@ -1,0 +1,333 @@
+TAREA 002-A — INVESTIGACION Y RECUPERACION DE items.db
+Fecha: 17 de diciembre de 2026
+Alcance: repositorio e:\Proyectos\vbhelper
+Restricciones respetadas: no se modifico codigo de VBHelper, no se abrio la base en escritura, no se sobrescribio el archivo original y no se implemento un inventario nuevo.
+
+La auditoria anterior dijo que items.db no estaba en el repositorio. Esa conclusion era incorrecta: el archivo si esta versionado. Las busquedas por patron de nombre no devolvieron el binario. Esta investigacion lo abrio en solo lectura.
+
+================================================================================
+1. UBICACION ORIGINAL
+================================================================================
+
+Ruta canonica, rastreada por Git:
+
+  app/src/main/assets/items.db
+
+Estado
+  Tamano:          16 384 bytes (4 paginas de 4 096)
+  SHA-256:         7A5B905CF9EC590651A0B503F331AC05FA731EEF4B0D7EBCF7C4587DEF098BFA
+  Integridad:      PRAGMA integrity_check = ok
+                   PRAGMA quick_check = ok
+  user_version:    0
+  Formato:         SQLite 3, journal_mode delete, foreign_keys desactivadas
+  Ultimo commit que lo cambia: f8ce81e (2025-08-06, "Special missions")
+  El arbol de trabajo coincide con ese blob. No hay cambios locales.
+
+Copia intacta, byte a byte, sin reescribir paginas:
+
+  recuperacion/items.db
+
+  Mismo tamano, mismo SHA-256, misma fecha de modificacion que el original.
+  El original de assets no se toco.
+
+No aparece en otro sitio del repositorio
+  app/src/main/res                         no
+  directorios ocultos (.git solo guarda el blob, no otra copia de trabajo)
+  .gradle                                  no existe en este clon
+  app/build y salidas de Gradle            no existen; el proyecto no esta compilado aqui
+  otros .db, .sqlite, .apk o .aab          no hay ninguno
+
+.gitignore no excluye items.db ni app/src/main/assets.
+Si excluye assets de batalla y audio (battle_sprites, extracted_audio), que no tienen relacion con los objetos.
+
+================================================================================
+2. APK Y PROCEDIMIENTO DE EXTRACCION
+================================================================================
+
+No hay un APK generado en este arbol, asi que no hubo nada que descomprimir.
+El archivo de origen ya es el asset que Gradle empaquetaria.
+
+Como lo empaqueta el proyecto, sin tarea propia
+  El plugin de Android copia app/src/main/assets/ al APK en assets/items.db.
+  No hay tarea Gradle que genere, descargue ni transforme esa base.
+  DefaultAppContainer abre Room con:
+
+    Room.databaseBuilder(..., "internalDb")
+        .addMigrations(AppDatabase.MIGRATION_1_2)
+        .createFromAsset("items.db")
+        .build()
+
+  En el primer arranque, Room copia ese asset a la base interna "internalDb".
+  No es una base que se descargue ni que se construya en compilacion.
+
+Como se creo, segun el historial Git (6 versiones del mismo path)
+  c0a67e3  2025-01-18  Demo. Tablas Items y UserItems. 9 filas.
+                       Columnas: id, name, description, lengthIcon, itemIcon, price.
+                       Solo entrenamientos HP/AP/BP.
+  305b776  2025-01-19  18 filas. Entran PP, temporizador NEXT y LIMIT.
+                       El limite largo se llamaba "+30 hours".
+  f3740d4  2025-01-20  21 filas. lengthIcon pasa a llamarse itemLength.
+                       Entra "All training". El limite largo pasa a "+10 hours".
+  3e41f82  2025-01-20  "Forgot to push the updated db". 29 filas. Entran los vitales.
+  409474b  2025-01-26  Se elimina UserItems. quantity queda dentro de Items. 29 filas.
+  f8ce81e  2025-08-06  Version actual. 37 filas. Entran itemType y 8 misiones
+                       especiales, con quantity = 9 en cada una.
+
+Procedimiento usado aqui (solo lectura, por si hay que repetirlo)
+  1. Confirmar que Git rastrea app/src/main/assets/items.db.
+  2. Abrir con SQLite en mode=ro. No ejecutar VACUUM, backup ni escrituras.
+  3. Copiar el archivo con copia de sistema, no con ".backup" de SQLite,
+     para no reordenar paginas.
+  4. Comprobar que el SHA-256 de la copia es identico al original.
+
+Si en otro entorno solo existiera el APK, el archivo estaria en el ZIP en
+assets/items.db, sin comprimir de forma especial. En este clon ese paso no
+hace falta: la fuente ya esta.
+
+La base no se genera. Es un SQLite escrito a mano y subido al repositorio.
+No hay script SQL, JSON ni semilla en codigo que la reconstruya.
+
+================================================================================
+3. ESQUEMA SQLITE
+================================================================================
+
+Una sola tabla. No hay indices extra, vistas, triggers ni claves foraneas.
+No hay tabla room_master_table. No es un export de Room: es el semillero
+que Room usa como base inicial.
+
+CREATE TABLE "Items" (
+    "id"          INTEGER NOT NULL,
+    "name"        TEXT NOT NULL,
+    "description" TEXT NOT NULL,
+    "itemLength"  INTEGER NOT NULL,
+    "itemIcon"    INTEGER NOT NULL,
+    "price"       INTEGER NOT NULL,
+    "quantity"    INTEGER NOT NULL DEFAULT 0,
+    "itemType"    TEXT NOT NULL DEFAULT 'UNIVERSAL',
+    PRIMARY KEY("id")
+);
+
+Diferencias con la entidad Kotlin Items (domain/items/Items.kt)
+  La entidad declara itemIcon antes que itemLength. El archivo los tiene
+  al reves. Room resuelve las columnas por nombre, no por posicion, asi que
+  el orden no cambia el significado.
+  El archivo anade DEFAULT 0 y DEFAULT 'UNIVERSAL'. La entidad no declara
+  esos valores por defecto.
+  user_version 0 y ausencia de room_master_table: Room, al crear internalDb,
+  trata el archivo como base nueva y crea el resto de tablas (Card,
+  UserCharacter, etc.) encima. Items ya existe y se conserva.
+  MIGRATION_1_2 tambien crea Items, pero solo si se migra una base version 1.
+  Un instalado limpio no pasa por esa migracion; entra por createFromAsset.
+
+Conteos
+  Filas: 37
+  BEITEM:          18
+  UNIVERSAL:       11
+  SPECIALMISSION:   8
+  VBITEM:           0   (el enum existe en Kotlin; el semillero no lo usa)
+  Suma de quantity: 72, toda ella en las 8 misiones (9 cada una).
+                    El resto llega con quantity 0.
+
+================================================================================
+4. INVENTARIO
+================================================================================
+
+itemIcon no es un id de drawable. Es el codigo de efecto que lee
+ItemsScreenControllerImpl. El multiplicador x3 de los entrenamientos no esta
+en la base: el codigo lo escribe fijo. itemLength es la magnitud (minutos,
+delta de vitales o tope), no un id.
+
+Los precios son creditos locales de la app (DataStore, saldo inicial 10 000).
+No son precios del juego oficial.
+
+id  nombre                                              tipo            icon  length   precio  cant
+--  --------------------------------------------------  --------------- ----  -------  ------  ----
+ 1  HP Training x3 (15 min)                             BEITEM             2       15     150     0
+ 2  AP Training x3 (15 min)                             BEITEM             3       15     150     0
+ 3  BP Training x3 (15 min)                             BEITEM             4       15     150     0
+ 4  HP Training x3 (30 min)                             BEITEM             2       30     250     0
+ 5  AP Training x3 (30 min)                             BEITEM             3       30     250     0
+ 6  BP Training x3 (30 min)                             BEITEM             4       30     250     0
+ 7  HP Training x3 (60 min)                             BEITEM             2       60     400     0
+ 8  AP Training x3 (60 min)                             BEITEM             3       60     400     0
+ 9  BP Training x3 (60 min)                             BEITEM             4       60     400     0
+10  PP Training x3 (15 min)                             BEITEM             1       15     150     0
+11  PP Training x3 (30 min)                             BEITEM             1       30     250     0
+12  PP Training x3 (60 min)                             BEITEM             1       60     400     0
+13  All training x3 (15 min)                            BEITEM             5       15     150     0
+14  All training x3 (30 min)                            BEITEM             5       30     250     0
+15  All training x3 (60 min)                            BEITEM             5       60     400     0
+16  NEXT timer -60 min                                  UNIVERSAL          6      -60     300     0
+17  NEXT timer -12 hours                                UNIVERSAL          6     -720     800     0
+18  NEXT timer -24 hours                                UNIVERSAL          6    -1440    1200     0
+19  LIMIT timer +5 hours                                BEITEM             7      300     600     0
+20  LIMIT timer +10 hours                               BEITEM             7      600    1800     0
+21  LIMIT RESET                                         BEITEM             7     6000    3000     0
+22  Vitals +1000                                        UNIVERSAL          8     1000     250     0
+23  Vitals +2500                                        UNIVERSAL          8     2500     500     0
+24  Vitals +5000                                        UNIVERSAL          8     5000    1000     0
+25  Vitals MAX                                          UNIVERSAL          8     9999    2500     0
+26  Vitals -500                                         UNIVERSAL          8     -500     250     0
+27  Vitals -1000                                        UNIVERSAL          8    -1000     500     0
+28  Vitals -2500                                        UNIVERSAL          8    -2500    1000     0
+29  Vitals RESET                                        UNIVERSAL          8    -9999    5000     0
+30  [Special Mission] 8k steps (3 hours)                SPECIALMISSION     9      180     650     9
+31  [Special Mission] 4k steps (1 hour)                 SPECIALMISSION    10       60     250     9
+32  [Special Mission] 1000 vitals (3 hours)             SPECIALMISSION    11      180     650     9
+33  [Special Mission] 250 vitals (1 hour)               SPECIALMISSION    12       60     250     9
+34  [Special Mission] Battle 20 times (3 hours)         SPECIALMISSION    13      180     650     9
+35  [Special Mission] Battle 5 times (30 minutes)       SPECIALMISSION    14       30     250     9
+36  [Special Mission] Win 10 times (3 hours)            SPECIALMISSION    15      180     650     9
+37  [Special Mission] Win 4 times (30 minutes)          SPECIALMISSION    16       30     250     9
+
+Descripciones, resumidas
+  1-15   "Boosts ... during training (for N minutes)" o "Boosts all trainings".
+  16-18  "Reduces NEXT by ...".
+  19     "Increases training limit by 5 hours". length 300 minutos. Coherente.
+  20     Nombre: "+10 hours" (length 600 minutos = 10 horas).
+         Descripcion: "Increases training limit by 30 hours".
+         La descripcion quedo de la version del 19 de enero, cuando el objeto
+         se llamaba "+30 hours". El nombre y length se corrigieron; el texto no.
+  21     "Resets training limit back to 100 hours". length 6000 minutos = 100 horas.
+  22-29  Suben, bajan o llevan los vitales al tope o a cero, segun el texto.
+  30-37  El texto coincide con el objetivo y el plazo (3 h, 1 h o 30 min).
+
+================================================================================
+5. COMO SE RELACIONAN CON VBHELPER
+================================================================================
+
+La base solo guarda catalogo y existencias. El efecto esta en Kotlin,
+elegido por itemIcon. Aplicar un objeto siempre resta 1 a quantity, aunque
+la rama de efecto no haya cambiado nada.
+
+Quien puede recibirlo (ChooseCharacterScreen, por itemType)
+  BEITEM           solo personajes BEDevice
+  VBITEM           solo personajes VBDevice (ninguna fila usa este tipo)
+  SPECIALMISSION   solo personajes VBDevice
+  UNIVERSAL        cualquier personaje, incluido VitalWear importado como BE
+
+Efectos reales (ItemsScreenControllerImpl.applyItem)
+
+  icon 1..5, y solo si el personaje es BE y tiene sidecar BE
+    itemType del sidecar = itemIcon
+    itemMultiplier = 3          (fijo; no sale de la base)
+    itemRemainingTime = itemLength (minutos)
+    ToNfcConverter escribe esos tres campos en el NFC del BE.
+    El bonus de entrenamiento lo aplica la pulsera, no esta app.
+    No hay campo trainingPp en BECharacterData. El PP (icon 1) solo viaja
+    como codigo de objeto hacia el reloj.
+
+  icon 6  (NEXT)
+    transformationCountdown += itemLength.
+    Si queda negativo, se deja en 0.
+    Si el personaje es VB y el resultado es 0 o menos, se fuerza a 1.
+    El comentario del codigo dice que la VB no acepta cuenta atras 0.
+
+  icon 7  (LIMIT), solo BE
+    remainingTrainingTimeInMinutes += itemLength, con techo 6000.
+    LIMIT RESET (id 21) no pone el valor: suma 6000 y el techo lo deja en 6000.
+    Con el techo, acaba en 100 horas aunque la suma pase de largo.
+    Id 20 suma 10 horas, no las 30 que dice la descripcion.
+
+  icon 8  (vitales), VB y BE
+    vitalPoints += itemLength, limitado a 0..9999.
+    "Vitals MAX" y "Vitals RESET" no asignan 9999 ni 0. Sumar 9999 o -9999
+    y recortar produce el mismo resultado solo porque el rango cabe en ese delta.
+    Un vital ya en 100, mas -500, acaba en 0 por el recorte, no porque el
+    objeto "reste 500" de forma visible si no llegaba.
+
+  icon 9..16, solo VB, y solo si ya existe sidecar VB
+    No lee el objetivo desde la fila. Lo deduce del icono:
+      9  pasos,    meta  8000, slot 0, plazo = itemLength
+      10 pasos,    meta  4000, slot 0
+      11 vitales,  meta  1000, slot 1
+      12 vitales,  meta   250, slot 1
+      13 batallas, meta    20, slot 2
+      14 batallas, meta     5, slot 2
+      15 victorias, meta   10, slot 3
+      16 victorias, meta    4, slot 3
+    Sustituye la mision de ese slot: progreso 0, estado AVAILABLE,
+    tiempo transcurrido 0, limite = itemLength minutos.
+    Esas misiones salen del reloj al leer un personaje VB. Si el ejemplar
+    no tiene filas SpecialMissions, el acceso al slot falla.
+    Al devolver el personaje por NFC, ToNfcConverter reenvia las misiones.
+
+Iconos de interfaz (ItemIcons.kt), aparte de la base
+  1 agilidad, 2 escudo (HP), 3 ataque (AP), 4 trofeo (BP), 5 flecha (todos),
+  6 reloj, 7 rango, 8 vitales.
+  9..16 caen en el icono de interrogacion. Tambien el plazo de 180 minutos:
+  getLengthResource no tiene caso para 180, asi que las misiones de 3 horas
+  no tienen icono de duracion propio.
+
+Tienda, botin y moneda (todo local)
+  ItemsStore lista la tabla, muestra price y descuenta creditos de DataStore
+  al comprar, sumando quantity.
+  Terminar la aventura in-app o cobrar una mision especial completada elige
+  una fila al azar y suma una cantidad aleatoria. No consulta precio ni tipo.
+  El commit de agosto decia que las 4 misiones faciles serian mas caras y las
+  4 dificiles mas baratas. En el archivo es al reves: las de 3 horas cuestan
+  650 y las cortas cuestan 250. El dato que manda es la base, no el mensaje
+  del commit. quantity = 9 es stock de prueba, no una regla de juego.
+
+================================================================================
+6. USO OFFLINE
+================================================================================
+
+Confirmado: el catalogo, la compra y la aplicacion no usan red.
+
+  El archivo viaja dentro del APK.
+  Precio, cantidad y efecto se resuelven en SQLite y DataStore del telefono.
+  No hay URL, token ni sincronizacion de objetos.
+  Lo unico externo, y solo despues, es el reloj: el efecto de entrenamiento
+  y la mision especial no ocurren hasta que el personaje se escribe por NFC.
+  Ese intercambio es local y exige los secretos del APK oficial, no un servidor
+  de objetos.
+
+La batalla online (battle.io-void.com, auth.nacatech.es) no lee esta tabla.
+
+================================================================================
+7. RECOMENDACION PARA EL PROYECTO NUEVO
+================================================================================
+
+Usar recuperacion/items.db como copia de archivo, no como base de la app nueva.
+
+  No montar este SQLite con createFromAsset como base unica. Mezcla catalogo
+  con existencias, user_version 0, y fue pensado para que Room cree el resto
+  de tablas encima. En un proyecto nuevo el catalogo y el inventario del
+  jugador deben ser tablas distintas. quantity no pertenece a la definicion
+  del objeto. El 9 de las misiones no debe heredarse como diseno.
+
+  Importar las 37 filas como semilla (SQL o JSON generado desde esta copia),
+  conservando id, name, description, price e itemLength. Tratar itemIcon como
+  codigo heredado, no como modelo. Cada objeto del sistema nuevo deberia tener
+  un efecto explicito (stat, duracion, objetivo, slot, dispositivo).
+
+  No dar por compatibles los 37.
+
+    Candidatos a un sistema generico, porque solo tocan campos del ejemplar:
+      id 16-18  temporizador de evolucion (con la regla VB de no dejarlo en 0)
+      id 22-29  vitales, recordando que MAX y RESET son sumas recortadas
+
+    Dependientes del protocolo BE. Sirven si el proyecto escribe NFC BE;
+    si no, el "x3" no tiene donde aplicarse dentro de la app:
+      id 1-15   entrenamiento. El multiplicador no esta en la base.
+      id 19-21  limite de entrenamiento, techo 6000 minutos.
+                Corregir la descripcion del id 20 antes de mostrarla.
+
+    Dependientes de la VB y de que el ejemplar ya traiga slots de mision:
+      id 30-37  El objetivo y el slot no estan en la fila; estan en el when
+                de Kotlin. Copiar solo la tabla pierde esa regla.
+                Hacen falta las metas 8000/4000, 1000/250, 20/5 y 10/4,
+                los slots 0..3 y el tipo (pasos, vitales, batallas, victorias).
+
+    No usar:
+      ItemType.VBITEM como si hubiera objetos de ese tipo. No hay filas.
+      Los iconos 9..16 como recursos graficos. En VBHelper son un interrogante.
+      El texto del commit sobre precios caros/baratos. Contradice la tabla.
+
+  Dejar app/src/main/assets/items.db como esta. La copia de trabajo para el
+  proyecto nuevo es recuperacion/items.db (SHA-256 arriba).
+
+No se implementa el inventario en este paso.
+
+Fin del informe.

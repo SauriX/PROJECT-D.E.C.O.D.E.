@@ -1,0 +1,157 @@
+PROJECT D.E.C.O.D.E.
+TASK 007 — Offline crash investigation
+Date: 2026-12-17
+
+This crash was not reproduced. No Android device was attached.
+`adb devices -l` returned an empty list, so logcat was not captured and no
+exception from the phone is included here. Nothing below is a verified
+runtime stack trace.
+
+1. Original crash report
+The editor was reported to close the app when a Digimon is opened or modified.
+The failing device was not available for this investigation.
+
+2. What the static review can and cannot say
+
+The previous editor load wrapped the whole lookup in `catch (_: Exception)`.
+A database or conversion failure on open was therefore turned into the
+"no longer in storage" message. It did not close the process. A crash on
+open has to come from code outside that catch: navigation, composition after
+the data is loaded, sprite drawing, or a later save.
+
+Confirmed defects in the editor code:
+
+a. Save called `UserCharacterDao.getCharacter`, whose return type is non-null.
+   Room throws IllegalStateException when that row is missing. The save
+   coroutine had no handler. An uncaught exception there closes the app.
+   This is a real crash path. It is not proven to be the one that happened
+   on the phone.
+
+b. `BitmapData.getBitmap()` runs `SpriteData` expansion and
+   `Bitmap.createBitmap`. A sprite whose size is not positive, or whose pixel
+   buffer is shorter than width*height, throws IllegalArgumentException or
+   IndexOutOfBoundsException. The editor called this during composition, so
+   the exception was outside the load catch. The storage grid draws only the
+   idle sprite. The editor also draws the name sprite. This can close the
+   editor even when the grid looks fine. It is a real crash path, not a
+   confirmed match for the phone.
+
+c. `Bitmap.createBitmap` in `getBitmap()` uses Config.HARDWARE. Drawing a
+   hardware bitmap in a software pass throws
+   "Software rendering doesn't support hardware bitmaps". The storage grid
+   already draws those bitmaps while scrolling, so this is not established
+   as editor-only. The editor now copies the bitmap to ARGB_8888 before
+   display and skips the picture if that copy fails.
+
+d. An invalid `characterId` argument left the destination blank. That does
+   not close the app.
+
+e. `phaseWinPercent` used `100 * wins / (wins + losses)` on Int. If the sum
+   overflows to 0, that divides by zero. Protocol values are 0..65535 and the
+   fields accept at most 6 digits, so this does not happen for normal editor
+   input. The calculation now uses Long.
+
+f. The broad load catch also caught CancellationException and described every
+   failure as a missing character. That hid the exception type. It is a
+   defect. It is not itself the crash.
+
+Not established as the crash:
+
+- Navigation. `EditDigimon/{characterId}` is registered the same way as the
+  existing `Scan/{characterId}` route. The id is a Long written with toString()
+  and read with toLongOrNull().
+- Number parsing. Input keeps digits only, at most 6, and uses toIntOrNull().
+  Empty input becomes 0. NumberFormatException is not reachable there.
+- Missing VB or BE sidecar. The editor did not collect the non-null BE flow.
+  VB accumulated trophies already used a nullable query. A missing sidecar
+  does not throw on open.
+- Array length. The editor only counts transformation and vital-history rows.
+  It does not index them.
+- Win-percentage string format. `Original %1$d%% · Modified %2$d%%` uses the
+  same `%%` escape as the existing dex requirement string.
+- Card data, charId, evolution requirements, and adventure progress. The
+  editor does not write them.
+
+3. Root cause
+Unknown. The phone log was not available. The defects above can close the
+editor, but this investigation cannot say which one ran.
+
+4. Fix implemented
+- Lookup uses nullable Room queries. A missing character shows
+  "This Digimon is no longer in storage."
+- VB and BE sidecars are loaded separately. A missing sidecar is recorded
+  and does not block editing. BE rows are not modified. VB accumulated
+  trophies are written only when that sidecar already exists.
+- Save checks that the row still exists, validates the ranges again, and
+  writes the character and the VB sidecar in one transaction. A rejected
+  or missing save does not change the row.
+- android.database.SQLException on open or save is logged with its stack and
+  shown as an error. The row is not given new values by that failed call.
+- Any other unexpected exception is written to the diagnostic file and then
+  rethrown. The app still crashes, and the default uncaught-exception
+  handler still runs.
+- Sprite decoding happens before the form is shown. IllegalArgumentException,
+  IndexOutOfBoundsException, and IllegalStateException from that decode are
+  logged. The form stays usable and says the picture could not be drawn.
+- A missing navigation id shows an error instead of an empty screen.
+- CancellationException is rethrown and is not recorded as an editor failure.
+
+5. Diagnostic logging
+Installed from VBHelper.onCreate. The previous uncaught-exception handler is
+kept and is called after the log write. Logging errors are ignored.
+
+Files on the device, after the app has run:
+- filesDir/debug/crash_debug.txt
+- filesDir/debug/editor_last_operation.txt
+
+The second file is replaced before each editor step so the last step remains
+if the process is killed before a crash stack can be written.
+
+Recorded steps: editor opening requested, character lookup started, character
+lookup completed, device-specific data loaded, editor state initialized,
+editing started, save requested, save completed, operation failed.
+Send-to-watch is recorded separately and does not write by itself.
+
+After reopening the app: Home, settings gear, Editor diagnostics.
+That screen shows both files and can copy or share the text.
+No computer or ADB session is required.
+
+6. Files created
+- app/src/main/java/com/github/nacabaro/vbhelper/diagnostics/CrashDebugLog.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/screens/settingsScreen/EditorDiagnosticsScreen.kt
+- debug/crash_debug.txt
+
+7. Files modified
+- app/src/main/java/com/github/nacabaro/vbhelper/di/VBHelper.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/daos/UserCharacterDao.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/source/StorageRepository.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/screens/editor/DigimonProgressRules.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/screens/editor/DigimonEditorScreen.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/screens/storageScreen/StorageScreen.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/screens/settingsScreen/SettingsScreen.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/navigation/NavigationItems.kt
+- app/src/main/java/com/github/nacabaro/vbhelper/navigation/AppNavigation.kt
+- app/src/main/res/values/strings.xml
+
+8. Build
+Command: gradlew.bat assembleDebug
+Result: BUILD SUCCESSFUL in 22s
+APK: app/build/outputs/apk/debug/app-debug.apk
+Size: 83622599 bytes
+Written: 2026-12-17 13:29:56 local time
+This report path: debug/crash_debug.txt
+
+9. Remaining limitations
+- The original crash is not identified and was not run on a device.
+- An unexpected exception outside SQLException and sprite decoding still
+  closes the app after it is logged.
+- Characters that are in an adventure still cannot open the storage dialog,
+  so they still cannot reach Edit Digimon.
+- Age, mood, injury, activity, heart rate, charId, card data, evolution
+  requirements, history rows, and the BE sidecar are still not edited.
+- A transformation history longer than the watch expects is still not
+  trimmed. A later watch write can still be rejected.
+- A successful send through the existing scan flow still deletes the local
+  character after the watch accepts it. Editor save does not.
+- Diagnostics contain the character id, device type, and progress numbers.
+  They do not contain sprites or secrets.

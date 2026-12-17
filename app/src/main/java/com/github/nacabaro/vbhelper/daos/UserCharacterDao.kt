@@ -29,6 +29,9 @@ interface UserCharacterDao {
     fun insertVBCharacterData(characterData: VBCharacterData)
 
     @Upsert
+    fun updateVBCharacterData(characterData: VBCharacterData)
+
+    @Upsert
     fun updateCharacter(character: UserCharacter)
 
     @Upsert
@@ -124,11 +127,43 @@ interface UserCharacterDao {
     )
     suspend fun getCharacterWithSprites(id: Long): CharacterDtos.CharacterWithSprites
 
+    @Query(
+        """
+        SELECT
+            uc.*,
+            c.stage,
+            c.attribute,
+            s.spriteIdle1 AS spriteIdle,
+            s.spriteIdle2 AS spriteIdle2,
+            s.width AS spriteWidth,
+            s.height AS spriteHeight,
+            c.nameSprite as nameSprite,
+            c.nameWidth as nameSpriteWidth,
+            c.nameHeight as nameSpriteHeight,
+            d.isBEm as isBemCard,
+            a.characterId = uc.id as isInAdventure,
+            uc.isActive as active
+        FROM UserCharacter uc
+        JOIN CardCharacter c ON uc.charId = c.id
+        JOIN Card d ON c.cardId = d.id
+        JOIN Sprite s ON s.id = c.spriteId
+        LEFT JOIN Adventure a ON a.characterId = uc.id
+        WHERE uc.id = :id
+    """
+    )
+    suspend fun getCharacterWithSpritesOrNull(id: Long): CharacterDtos.CharacterWithSprites?
+
     @Query("SELECT * FROM UserCharacter WHERE id = :id")
     suspend fun getCharacter(id: Long): UserCharacter
 
+    @Query("SELECT * FROM UserCharacter WHERE id = :id")
+    suspend fun getCharacterOrNull(id: Long): UserCharacter?
+
     @Query("SELECT * FROM BECharacterData WHERE id = :id")
     fun getBeData(id: Long): Flow<BECharacterData>
+
+    @Query("SELECT * FROM BECharacterData WHERE id = :id")
+    suspend fun getBeDataOrNull(id: Long): BECharacterData?
 
     @Query("SELECT * FROM VBCharacterData WHERE id = :id")
     fun getVbData(id: Long): Flow<VBCharacterData>

@@ -1,0 +1,730 @@
+AUDITORIA TECNICA — VBHelper
+Fecha: 17 de diciembre de 2026
+Alcance: repositorio local e:\Proyectos\vbhelper
+Version declarada: Alpha 0.6.5 (versionCode 1)
+Licencia del proyecto: MIT, copyright 2025 nacabaro
+
+Este informe describe el estado actual del codigo. No propone ni aplica cambios.
+No se modifico, elimino ni creo ningun archivo de codigo. Este TXT es solo el entregable.
+
+================================================================================
+1. LENGUAJES, FRAMEWORKS Y DEPENDENCIAS
+================================================================================
+
+Lenguajes
+- Kotlin (codigo de aplicacion, Gradle Kotlin DSL).
+- XML (AndroidManifest, recursos, vectores, reglas de backup).
+- Protocol Buffers (secretos NFC y personaje VitalWear).
+- SQL implicito via Room (SQLite).
+
+Plataforma
+- Aplicacion Android de un solo modulo (:app).
+- applicationId / namespace: com.github.nacabaro.vbhelper
+- minSdk 28, compileSdk 37, targetSdk 37
+- Java / JVM target 11
+- Jetpack Compose + Material 3
+- NFC obligatorio (android.hardware.nfc required=true)
+
+Build
+- Android Gradle Plugin 9.2.1
+- Kotlin 2.4.0
+- KSP 2.3.9
+- Plugin Protobuf 0.10.0, protoc 4.27.0, generacion Java lite
+
+Dependencias de producto (gradle/libs.versions.toml)
+- androidx.room 2.8.4 (runtime, ktx, compiler)
+- androidx.compose BOM 2026.06.00, activity-compose, navigation-compose 2.9.8
+- androidx.datastore y datastore-preferences 1.2.1
+- material 1.14.0
+- protobuf-javalite 4.35.1
+- com.github.cfogrady:vb-dim-reader 2.1.0          (parser de BIN DiM/BEM)
+- com.github.cfogrady:vb-nfc-reader 0.2.0-SNAPSHOT  (protocolo NFC del reloj)
+- play-services-wearable 20.0.1
+- kotlinx-coroutines-play-services 1.11.0
+- timber 5.0.1 y tinylog 2.7.0
+- retrofit 3.0.0 + converter-gson
+- gson 2.14.0
+- okhttp logging-interceptor 5.4.0
+- junit, espresso, compose ui test (cobertura muy pequena)
+
+Repositorios de resolucion
+- mavenLocal()
+- Google Maven
+- Maven Central
+- https://jitpack.io
+
+No hay backend, base de datos de servidor ni servicio propio dentro de este repositorio.
+El cliente de batallas apunta a hosts HTTP externos (ver seccion 6).
+
+================================================================================
+2. ARQUITECTURA Y ESTRUCTURA DE DIRECTORIOS
+================================================================================
+
+Arbol relevante
+  vbhelper/
+    build.gradle.kts
+    settings.gradle.kts
+    gradle/libs.versions.toml
+    README.md
+    LICENSE
+    app/
+      build.gradle.kts
+      src/main/AndroidManifest.xml
+      src/main/proto/.../Secrets.proto
+      src/main/proto/.../Character.proto
+      src/main/java/com/github/nacabaro/vbhelper/
+      src/main/res/          (strings en, ja, pt-BR; iconos)
+      src/test/              (pocos tests unitarios)
+      src/androidTest/       (test de instrumentacion de plantilla)
+
+Paquetes y responsabilidad
+
+  di
+    VBHelper (Application) y DefaultAppContainer.
+    Inyeccion manual. No hay Hilt, Koin ni Dagger.
+    Construye Room ("internalDb"), DataStore de secretos (secrets.pb)
+    y DataStore de preferencias (moneda y flags).
+
+  database
+    AppDatabase: Room version 3, exportSchema = false.
+    Una sola base SQLite local. Se crea desde el asset "items.db"
+    y luego se aplica MIGRATION_1_2.
+
+  domain
+    Entidades Room. Dos mundos mezclados:
+    - Catalogo de carta: Card, CardCharacter, Sprite, PossibleTransformations,
+      CardFusions, CardAdventure, CardProgress, Background, Dex.
+    - Instancia del usuario: UserCharacter, VBCharacterData, BECharacterData,
+      SpecialMissions, TransformationHistory, VitalsHistory, Adventure,
+      VitalWearCharacterSettings, CharacterTransferPolicy.
+    - Objetos: Items.
+    - Restos no registrados en AppDatabase: User, UserMonsters, Evolutions,
+      UserHealthData, UserStepsData. No participan del esquema activo.
+
+  daos
+    Acceso SQL. Varias inserciones de evoluciones, aventuras y dex
+    se hacen con INSERT ... SELECT, no con @Insert de la entidad.
+
+  source
+    Repositorios y casos de uso sin UI:
+    importacion de secretos, import/export VitalWear, almacenamiento,
+    dex, items, moneda, ajustes de carta, conversion de tipo de dispositivo.
+
+  screens
+    UI Compose. Cada pantalla grande tiene un *ControllerImpl ligado a
+    ComponentActivity (lifecycleScope), no a ViewModel.
+    Pantallas: Home, Storage, Scan, Dex, Items, Adventure, Battles,
+    Settings, SpriteViewer, Credits.
+
+  navigation
+    NavHost con rutas string. Barra inferior: Items, Battles, Home, Dex, Storage.
+    Settings y Scan se abren desde el banner superior.
+
+  battle
+    Cliente Retrofit, modelos de oponente/PVP, animacion de sprites
+    y ArenaBattleSystem (estado local de la pelea visual).
+
+  companion
+    Integracion con VitalWear / Wear OS: validacion de carta por NFC,
+    importacion de carta, firmware, logs del reloj, canales Wearable.
+    Estas Activities y el WearableListenerService NO estan declarados
+    en AndroidManifest.xml, asi que hoy no arrancan.
+
+  transfer
+    CardImportProvider (ContentProvider, tampoco declarado en el manifest),
+    cliente HCE (VitalWearHceReaderClient), politica de formato de exportacion.
+
+  utils
+    DeviceType propio de la app (VBDevice, BEDevice, VitalWear)
+    y BitmapData, que convierte pixeles crudos del BIN a Bitmap.
+
+Flujo de datos, de arriba abajo
+
+  BIN DiM/BEM
+    -> DimReader (libreria externa)
+    -> CardImportController
+    -> Room (catalogo)
+
+  Reloj fisico (NFC-A)
+    -> vb-nfc-reader + secretos del APK oficial
+    -> FromNfcConverter / ToNfcConverter
+    -> Room (instancia UserCharacter + sidecar VB o BE)
+
+  Reloj VitalWear (ISO-DEP / HCE o ACTION_SEND)
+    -> protobuf Character
+    -> VitalWearCharacterImporter / Exporter
+    -> Room
+
+  Batalla online
+    -> Retrofit
+    -> battle.io-void.com y auth.nacatech.es
+    -> animacion local con sprites del personaje
+
+La UI no evoluciona al Digimon. Guarda requisitos y muestra el dex.
+La evolucion real ocurre en el dispositivo Vital.
+
+================================================================================
+3. COMO FUNCIONA LA IMPORTACION DE ARCHIVOS BIN
+================================================================================
+
+Punto de entrada de usuario
+  Ajustes -> "Import card".
+  SettingsScreenControllerImpl abre el selector de documentos (cualquier MIME)
+  y pasa el InputStream a CardImportController.importCard.
+
+Segundo punto de entrada, no expuesto
+  CardImportProvider.call("importCard") recibe el BIN como ByteArray.
+  Antes de insertar, comprueba si ya existe una carta con el mismo nombre
+  o el mismo dimId. El import desde Ajustes NO hace esa comprobacion.
+
+Parser
+  DimReader.readCard(stream, false) de com.github.cfogrady:vb-dim-reader.
+  La libreria decide el tipo:
+    - BemCard  -> BEM (Vital Bracelet BE)
+    - DimCard  -> DiM (Vital Bracelet / Vital Hero / VB Character, segun el archivo)
+  El segundo argumento false desactiva una validacion estricta del lector.
+
+Que se persiste, en este orden
+  1. Card
+     cardId     = header.dimId          (id de producto de la carta, no la PK)
+     name       = spriteData.text        (nombre de texto embebido en el BIN)
+     logo       = sprites[0]             (pixeles crudos + ancho/alto)
+     stageCount = cantidad de niveles de aventura
+     isBEm      = (card is BemCard)
+     La PK Room (id) es autogenerada. dimId no es unico.
+  2. CardProgress inicial: etapa 1, unlocked = false.
+  3. Personajes y sprites (importCharacterData).
+  4. Requisitos de evolucion (importEvoData).
+  5. Jefes de aventura de la carta (importAdventureMissions).
+  6. Fusiones por atributo, solo si el archivo es DimCard.
+
+Layout de sprites dentro del BIN
+  El logo ocupa el indice 0.
+  El resto es una tabla plana. El importador no usa nombres de seccion:
+  camina la tabla con un contador.
+
+  DiM
+    El contador arranca en 10.
+    Los dos primeros personajes (indice 0 y 1, tipicamente huevo y bebe)
+    tienen menos fotogramas: idle, ataque, caminar/esquive y feliz/dormir
+    se rellenan reutilizando frames.
+    A partir del tercer personaje se leen 14 slots:
+      0 nombre, 1-2 idle, 3-4 walk, 5-6 run, 7-8 train,
+      9 happy, 10 sleep, 11 attack, 12 dodge.
+    El salto del contador es 6, luego 7, luego 14.
+
+  BEM
+    El contador arranca en 54 (hay mas sprites de cabecera que no se guardan:
+    fondos, iconos de UI, etc.).
+    Todos los personajes usan el bloque de 14 sprites.
+    El salto es siempre 14.
+
+  Cada bloque produce:
+    - Sprite: 12 ByteArray de animacion + width/height.
+    - CardCharacter: indice en la carta, etapa, atributo, HP/BP/AP base,
+      sprite del nombre (tambien pixeles, no un String).
+
+Errores
+  El import de Ajustes no captura excepciones de parseo.
+  Un BIN invalido falla la corrutina; el usuario no recibe un mensaje de error
+  especifico. El import de secretos si muestra un Toast de fallo.
+
+Duplicados
+  Reimportar el mismo BIN desde Ajustes crea otra fila Card y otro juego
+  de personajes. La PK es autogenerada y cardId no tiene indice unico.
+  Al leer un reloj, si hay varias cartas con el mismo dimId, la app pide
+  al usuario que elija (flushCharacter / ChooseCard).
+
+Asset de objetos
+  Room se abre con createFromAsset("items.db").
+  Ese archivo no esta en app/src/main/assets ni en el resto del repositorio.
+  Sin ese asset la base no puede crearse. El catalogo de objetos no sale del BIN.
+
+================================================================================
+4. COMO SE PROCESAN Y ALMACENAN DIM Y BEM
+================================================================================
+
+Identidad
+  Una carta importada es una fila Card.
+  isBEm distingue BEM de DiM.
+  cardId es el dimId del header (UShort en el protocolo NFC, Int en Room).
+  El nombre visible sale del texto del BIN, no de una tabla de nombres oficial.
+
+Personaje de catalogo (CardCharacter)
+  Una fila por especie de esa carta.
+  charaIndex es la posicion dentro del BIN y el charIndex del NFC.
+  stage, attribute, baseHp, baseBp, baseAp vienen de characterStats.
+  El atributo se mapea con NfcCharacter.Attribute.entries[indice].
+  El nombre es un sprite (nameSprite + dimensiones), no texto.
+  spriteId apunta a Sprite.
+
+Instancia viva (UserCharacter)
+  Se crea al leer el reloj o al importar un protobuf de VitalWear.
+  Apunta a CardCharacter mediante charId.
+  Campos comunes: edad, humor, vitales, cuenta atras de transformacion,
+  heridas, trofeos, batallas de fase y totales, actividad, pulso,
+  characterType (VBDevice o BEDevice) e isActive.
+  Solo un personaje esta activo: clearActiveCharacter() antes de insertar.
+
+Sidecar VB (VBCharacterData), solo si el NFC es VBNfcCharacter
+  generation, totalTrophies.
+  Mas SpecialMissions (hasta los slots que manda el reloj):
+  meta, progreso, estado, tiempo transcurrido, limite y tipo
+  (pasos, vitales, batallas, victorias).
+
+Sidecar BE (BECharacterData), solo si el NFC es BENfcCharacter
+  trainingHp / Ap / Bp, tiempo de entrenamiento restante,
+  efectos de objeto (mental, actividad, vitales),
+  rareza/tipo/rama/reset de habilidad, rango,
+  itemType, itemMultiplier, itemRemainingTime,
+  version de firmware mayor/menor.
+  otp0 y otp1 se guardan como cadena vacia (el codigo que los leia esta comentado).
+  rank se asigna desde abilityReset, no desde un campo de rango distinto.
+
+Historiales
+  TransformationHistory: cada entrada del reloj cuyo toCharIndex != 255
+  se traduce a la CardCharacter de esa carta y se marca en Dex.
+  VitalsHistory: ano, mes, dia y vitales ganados. Anos fuera de 2021..2035
+  se guardan como 0.
+
+Progreso de aventura de la carta (CardProgress)
+  Al leer el reloj, currentStage = nextAdventureMissionStage.
+  unlocked pasa a true cuando esa etapa supera stageCount.
+
+Aventuras de la carta (CardAdventure)
+  Una fila por nivel: jefe (characterId resuelto por charaIndex),
+  pasos requeridos, HP, AP, DP del jefe.
+  BEM tambien guarda bossBp. DiM guarda bossBp = null.
+
+Fusiones (CardFusions)
+  Solo DiM, desde attributeFusions.
+  Cuatro columnas del BIN se traducen a atributos fijos:
+    attribute1 -> Virus
+    attribute2 -> Data
+    attribute3 -> Vaccine
+    attribute4 -> Free
+  El valor 65535 significa "no hay fusion" y se omite.
+  BEM no importa fusiones en este codigo.
+
+Dex
+  No es una tabla de nombres. Es un conjunto de CardCharacter ya vistos.
+  Se rellena al leer historial de transformacion o al importar VitalWear.
+  La pantalla Dex cuenta obtenidos contra el total de CardCharacter.
+
+Home segun combinacion carta + dispositivo
+  BEM + personaje BE     -> BEBEmHomeScreen
+  DiM + personaje BE     -> BEDiMHomeScreen
+  personaje VB           -> VBDiMHomeScreen (incluye misiones especiales)
+
+Conversion DiM -> BEM
+  CardSettingsRepository guarda el flag enable_dim_to_bem_conversion
+  en DataStore. No hay ningun lector de ese flag en el flujo de importacion
+  ni en el de NFC. La conversion no esta implementada.
+  DeviceTypeConverter.convertBEToVB solo asegura que exista un sidecar
+  VBCharacterData; no cambia el tipo ni borra las stats BE.
+
+VitalWear
+  El protobuf Character identifica la carta por card_name y card_id,
+  el slot, stats, ajustes, historial de transformaciones y el maximo
+  de aventura completada por carta.
+  El importador exige que la carta ya este en Room.
+  Fuerza characterType = BEDevice y rellena el sidecar BE con ceros
+  en habilidades, rango, OTP y version.
+  La edad en dias se aproxima como (numero de transformaciones - 1).
+
+================================================================================
+5. REPRESENTACION DE DIGIMON, EVOLUCIONES, REQUISITOS Y OBJETOS
+================================================================================
+
+Digimon
+  No existe una clase Digimon.
+  La especie es CardCharacter.
+  El ejemplar del jugador es UserCharacter.
+  El dispositivo de origen es DeviceType: VBDevice, BEDevice o VitalWear.
+  Los sprites de batalla y de UI salen de Sprite (bytes del BIN),
+  convertidos a ARGB por BitmapData usando SpriteData.Sprite.get24BitRGB
+  de vb-dim-reader. El color (0, 255, 0) se trata como transparente.
+
+Etapa y atributo
+  stage es un Int. El comentario del modelo dice que deberia ser un enum
+  y no lo es.
+  attribute es NfcCharacter.Attribute (libreria NFC): Virus, Data, Vaccine, Free
+  en el mapeo de fusiones.
+
+Evoluciones
+  La tabla viva es PossibleTransformations, no domain/Evolutions.kt.
+  Evolutions.kt referencia una entidad Character que no existe y no esta
+  en AppDatabase. Es un esquema abandonado.
+
+  Cada fila es un arco:
+    charaId  -> especie origen (CardCharacter.id)
+    toCharaId -> especie destino
+    requiredVitals
+    requiredTrophies
+    requiredBattles
+    requiredWinRate
+    requiredAdventureLevelCompleted
+    changeTimerHours
+
+  Origen de los numeros
+    DiM: hoursUntilEvolution tal cual.
+    BEM: minutesUntilTransformation / 60 (division entera; se pierden minutos).
+    BEM: si requiredCompletedAdventureLevel es 65535, se guarda 0.
+    DiM: si el jefe del ultimo nivel de aventura coincide con el destino,
+         se guarda 14. El comentario del codigo explica que la etapa 15
+         es la que desbloquea al personaje cerrado de las DiM.
+         El resto de destinos DiM reciben 0 ("no bloqueado").
+
+  Uso
+    Solo consulta y visualizacion (DexRepository + DexCharaDetailsDialog).
+    No hay motor que compare stats del UserCharacter contra estos requisitos
+    ni que cambie charId cuando se cumplen. La evolucion la hace el reloj.
+    Al volver a leerlo, llega un charIndex nuevo y un historial nuevo.
+
+Requisitos que el usuario ve
+  El dialogo del dex lista, por cada destino: vitales, trofeos, batallas,
+  ratio de victorias, horas de temporizador y etapa de aventura,
+  junto al sprite y a si ese destino ya esta en Dex.
+
+Objetos
+  Tabla Items, precargada por items.db (ausente en el repo).
+  Campos: id fijo, name, description, itemIcon (entero que tambien actua
+  como tipo logico), itemLength (duracion o delta), price, quantity, itemType.
+
+  ItemType: VBITEM, BEITEM, UNIVERSAL, SPECIALMISSION.
+
+  itemIcon conocidos en ItemsScreenControllerImpl:
+    1 PP, 2 HP, 3 AP, 4 BP, 5 entrenamiento completo   (solo BE)
+    6 temporizador de evolucion                        (VB y BE; en VB no puede quedar en 0)
+    7 limite de entrenamiento                          (solo BE, tope 6000 minutos)
+    8 vitales                                          (0..9999)
+    9-16 misiones especiales VB:
+      pasos 8000/4000, vitales 1000/250, batallas 20/5, victorias 10/4
+      ocupan los slots 0, 1, 2 y 3 del reloj.
+
+  La tienda (ItemsStore) resta moneda local (DataStore, saldo inicial 10000)
+  y suma quantity. No hay servidor de tienda.
+
+  Recompensas locales, no ligadas al BIN:
+    Terminar una aventura in-app o cobrar una mision especial completada
+    elige un objeto al azar del catalogo y suma una cantidad aleatoria,
+    mas 2000..6000 de moneda.
+
+  Aventura in-app (tabla Adventure) no es la aventura de la carta.
+  Es un temporizador por UserCharacter. Al cumplirse, el Home avisa
+  y el usuario cobra botin. Cancelar no da recompensa.
+
+================================================================================
+6. FUNCIONALIDADES QUE DEPENDEN DE SERVIDORES O DE ARTEFACTOS EXTERNOS
+================================================================================
+
+Red (cleartext permitido: usesCleartextTraffic=true)
+
+  Autenticacion de batallas
+    http://auth.nacatech.es/begin?app=443654920&redirect_uri=vbhelper://auth?token=
+    El redirect tambien acepta http://localhost:8080/authenticate y 127.0.0.1:8080.
+    El token queda en DataStore (auth_token de Nacatech y session_token).
+
+  API de juego, base http://battle.io-void.com:8080/
+    POST api/auth/validate
+    POST api/auth/login
+    GET  api/opponents?stage=
+    GET  api/pvp  (ganador, con ids de jugador, digimon, etapa, crit y accion opcional)
+  Sin estos hosts no hay lista de oponentes ni resolucion de PVP.
+  La animacion (ArenaBattleSystem, sprites, fondos) si es local, pero
+  el resultado que pinta BattlesScreen sale de la API.
+
+  Navegador
+    La pantalla About abre https://github.com/nacabaro/vbhelper/
+
+Artefactos que no son un servidor, pero no viven en este repo
+
+  APK oficial de VB Arena (com.bandai.vitalbraceletarena).
+    ApkSecretsImporter abre el ZIP, localiza classes.dex y
+    DexFileSecretsImporter lee claves AES, HMAC (VBDM, VBC, BE)
+    y cifras de sustitucion en offsets fijos.
+    Las valida generando un password NFC de prueba.
+    Se guardan en DataStore protobuf (secrets.pb).
+    Sin ese APK, el NFC del reloj fisico no puede autenticarse.
+    Esos offsets estan acoplados a una version concreta del APK.
+
+  BIN DiM/BEM volcados por el usuario (herramienta externa dimcardtool,
+  documentada en el README). El repo no incluye cartas ni sprites.
+  Sin BIN importado, leer un personaje no puede enlazarlo a una especie.
+  El protocolo NFC ya retiro el personaje del reloj antes de que la app
+  compruebe si la carta existe. Si la carta no esta, FromNfcConverter
+  responde "Card not found" y no inserta nada: el ejemplar se pierde.
+
+  vb-nfc-reader 0.2.0-SNAPSHOT.
+    Depende de mavenLocal o de que JitPack publique ese SNAPSHOT.
+    Un clon limpio puede no resolver la dependencia.
+
+  items.db
+    Asset esperado por Room y ausente del arbol de fuentes.
+
+  Google Play Services
+    play-services-wearable, usado por el canal de logs del companion.
+    Ese camino no esta registrado en el manifest.
+
+Hardware externo
+  Pulsera Vital (NFC-A) o reloj VitalWear (ISO-DEP / HCE).
+  El manifiesto exige NFC, asi que un telefono sin NFC no puede instalar la app.
+
+================================================================================
+7. FUNCIONALIDADES QUE PUEDEN EJECUTARSE EN LOCAL
+================================================================================
+
+Siempre locales, una vez importados BIN y, para el reloj, los secretos:
+
+  Importar BIN y construir catalogo (personajes, sprites, evoluciones,
+  jefes, fusiones DiM).
+  Dex, ficha de personaje, requisitos de evolucion, aventuras de la carta.
+  Leer y escribir el reloj por NFC (el calculo criptografico es local;
+  el secreto se obtuvo antes, del APK).
+  Elegir carta cuando hay varios BIN con el mismo dimId.
+  Guardar y listar almacenamiento de personajes.
+  Aplicar objetos a un UserCharacter (entrenamiento, vitales, timer, misiones).
+  Tienda interna con moneda de DataStore.
+  Aventura in-app con temporizador y botin aleatorio.
+  Cobro de mision especial completada (el progreso lo trae el reloj).
+  Exportar e importar la base Room como archivo .vbhelper
+  (cierra la app al terminar).
+  Exportar / importar personaje VitalWear en protobuf, por HCE o por
+  ACTION_SEND application/x-vitalwear-character, si la carta ya esta importada.
+  Visor de sprites.
+  Animacion de batalla (el calculo del ganador online no).
+  Ajustes, creditos, cadenas en ingles, japones y portugues de Brasil.
+
+No hace falta red para el ciclo principal descrito en el README:
+importar carta, leer personaje, ver stats, aplicar objetos, devolverlo al reloj.
+
+================================================================================
+8. MODULOS REUTILIZABLES PARA UN PROYECTO NUEVO
+================================================================================
+
+Prioridad alta — nucleo de datos, poco acoplado a Compose
+
+  screens/settingsScreen/controllers/CardImportController.kt
+    Unico traductor BIN -> modelo propio.
+    Conviene extraerlo de "screens" y quitarle el Log de Android
+    si el nuevo proyecto no es Android, o dejarlo si sigue siendo Android.
+    La logica de offsets de sprites, 65535 y la etapa 14 de DiM es el
+    conocimiento de formato que mas cuesta redescubrir.
+
+  domain/card/* y domain/characters/Sprite.kt
+    Modelo de catalogo ya normalizado: carta, especie, sprite, arco de
+    evolucion, fusion, jefe de aventura, progreso, dex.
+
+  domain/device_data/UserCharacter.kt + VBCharacterData + BECharacterData
+    + SpecialMissions + TransformationHistory + VitalsHistory
+    Separa especie (catalogo) de ejemplar (estado del jugador) y el
+    estado especifico de VB frente a BE. Esa separacion sirve aunque
+    se cambie la UI.
+
+  daos/CharacterDao.kt, CardDao.kt, CardAdventureDao.kt, DexDao.kt
+    Consultas de evolucion, dex y aventura. Van ligadas a Room.
+
+  screens/scanScreen/converters/FromNfcConverter.kt
+  screens/scanScreen/converters/ToNfcConverter.kt
+    Mapeo NFC <-> Room. Dependen de vb-nfc-reader y de la Activity
+    solo para obtener la base. El mapeo en si es reutilizable.
+
+  source/VitalWearCharacterImporter.kt
+  source/VitalWearCharacterExporter.kt
+  proto Character.proto
+    Contrato con VitalWear. Hay tests de estos dos.
+
+  source/ApkSecretsImporter.kt + DexFileSecretsImporter.kt + Secrets.proto
+    Necesarios mientras el NFC dependa de las claves del APK oficial.
+    Hay tests, pero los fixtures del APK estan en .gitignore.
+
+  utils/BitmapData.kt
+    Unico sitio que pasa de pixeles del BIN a bitmap visible.
+    Depende de SpriteData de vb-dim-reader.
+
+  domain/items/Items.kt + ItemsScreenControllerImpl (la tabla de efectos)
+    Reglas de que objeto toca que campo. La UI de tienda no hace falta
+    para reutilizar las reglas.
+
+Prioridad media — utiles, con acoplamiento
+
+  database/AppDatabase.kt
+    Esquema y MIGRATION_1_2. Sirve como referencia, no como copia ciega:
+    version 3 sin migracion 2->3, entidades muertas alrededor, y
+    createFromAsset de un archivo que no esta.
+
+  source/StorageRepository.kt, DexRepository.kt, ItemsRepository.kt,
+  CurrencyRepository.kt, CardRepository.kt
+    Consultas de lectura ya agrupadas.
+
+  transfer/hce y CharacterTransferPolicy
+    Si el proyecto nuevo sigue hablando con VitalWear por HCE.
+
+  battle/ArenaBattleSystem.kt y gestores de sprites
+    Solo si se quiere la pelea visual. El cliente Retrofit esta atado
+    a dos hosts concretos y a tokens en claro.
+
+Prioridad baja o no reutilizar tal cual
+
+  screens/* composables y *ControllerImpl
+    Acoplados a ComponentActivity, NavController y strings de esta app.
+    La navegacion y BattlesScreen (miles de lineas) no son un modulo.
+
+  companion/*
+    Activities, servicio Wearable y ContentProvider sin registro en el
+    manifiesto. Hay dos bases de "validated cards" (CompanionValidatedDatabase
+    y la tabla validated de AppDatabase).
+
+  domain/Evolutions.kt, User.kt, UserMonsters.kt, UserHealthData.kt,
+  UserStepsData.kt
+    No forman parte del esquema que la app abre.
+
+  di/DefaultAppContainer.kt
+    Correcto como ejemplo de arranque, demasiado especifico para copiar.
+
+Librerias externas que el proyecto nuevo deberia seguir usando, no reimplementar
+  vb-dim-reader  — parseo binario DiM/BEM.
+  vb-nfc-reader  — tramas y criptografia del reloj, si habra NFC.
+
+================================================================================
+9. LIMITACIONES DETECTADAS
+================================================================================
+
+Datos y esquema
+  - items.db no esta en el repositorio. createFromAsset("items.db") no tiene
+    archivo correspondiente. La tienda, el botin y las misiones dependen de el.
+  - AppDatabase.version = 3 y solo existe MIGRATION_1_2. No hay migracion 2->3
+    ni fallbackToDestructiveMigration. exportSchema = false, asi que no hay
+    historial de esquema versionado.
+  - El README advierte que un cambio de base obliga a borrar datos.
+  - Reimportar un BIN desde Ajustes duplica la carta. No hay UNIQUE(cardId)
+    ni UNIQUE(cardId, charaIndex).
+  - Sprite.id es Int y CardCharacter.spriteId es Long.
+  - Background esta en el esquema y nunca se rellena en el import. Los fondos
+    de BEM (parte del hueco hasta el sprite 54) se descartan.
+  - Fusiones BEM no se importan.
+  - Nombres de Digimon solo como bitmap. No hay string buscable.
+  - stage es un entero sin enum.
+  - PosibleTransformations de DiM usa el numero magico 14 para el personaje
+    bloqueado. BEM convierte minutos a horas con division entera.
+  - BECharacterData.rank copia abilityReset. OTP no se persiste.
+  - Evolutions, User, UserMonsters y las tablas de salud/pasos no estan
+    registradas. Referencian una entidad Character inexistente.
+  - CardSettingsRepository (conversion DiM a BEM) no tiene ningun consumidor.
+  - getCharacterByMonIndex declara retorno no nulo. Si el indice no existe,
+    Room lanza. El import de VitalWear lo captura; el de NFC no.
+
+NFC y perdida de personaje
+  - Recibir el personaje lo saca del reloj (send/receive del protocolo).
+    Si la carta no fue importada, la app no guarda el ejemplar.
+  - Los secretos salen de offsets fijos de un APK concreto. Otra version
+    del APK oficial invalida el importador.
+  - NFC es obligatorio en el manifiesto.
+  - El companion (validar carta, importar por Wear, logs, firmware) y
+    CardImportProvider no estan en AndroidManifest.xml.
+
+Producto y calidad
+  - No hay motor de evolucion, de aventura de carta ni de batalla offline.
+    Los requisitos se muestran; no se evaluan.
+  - La aventura in-app es un temporizador con botin aleatorio, independiente
+    de los jefes y los pasos del BIN.
+  - BattlesScreen concentra UI, red y animacion en un solo archivo.
+  - Controladores atados a Activity: dificiles de probar y de mover a otra UI.
+  - Tests reales: secretos, import/export VitalWear y seleccion de perfil NFC.
+    No hay tests del importador de BIN ni de Room.
+  - Los fixtures del APK de pruebas estan en .gitignore.
+  - vb-nfc-reader es SNAPSHOT.
+  - Trafico de batalla y de login en HTTP, no HTTPS.
+  - Permisos amplios: WRITE/READ_EXTERNAL_STORAGE y MANAGE_EXTERNAL_STORAGE,
+    ademas de INTERNET, NFC y VIBRATE.
+  - Importar la base borra el archivo SQLite actual y pide reabrir la app.
+    No hay comprobacion de version ni de integridad mas alla del sufijo .vbhelper.
+  - Minify desactivado. versionName "Alpha 0.6.5" con versionCode 1.
+  - Cadenas de UI mezclan recursos traducidos y textos fijos en ingles
+    ("Import successful", "Card not found", "Send to VitalWear").
+  - Logging con println y Log en el cliente de red, incluido el cuerpo HTTP
+    (HttpLoggingInterceptor.Level.BODY).
+
+================================================================================
+10. RECOMENDACIONES TECNICAS
+================================================================================
+
+Estas recomendaciones no estan implementadas. Esperan instrucciones.
+
+Para un proyecto nuevo que reutilice este nucleo
+
+  1. Tratar vb-dim-reader y vb-nfc-reader como frontera.
+     No reescribir el parseo binario ni la trama NFC.
+     Fijar vb-nfc-reader a una version publicada, no SNAPSHOT,
+     o venderla como modulo fuente si el SNAPSHOT no es reproducible.
+
+  2. Extraer un modulo de catalogo sin Android UI:
+     CardImportController, entidades de carta/especie/sprite/evolucion/
+     fusion/aventura, y BitmapData.
+     La entrada debe ser InputStream o ByteArray y la salida el modelo,
+     con deduplicacion por dimId (y nombre, si se permiten cartas custom).
+
+  3. Mantener la separacion especie / ejemplar / sidecar VB / sidecar BE.
+     No volver al esquema User + UserMonsters + Evolutions.
+
+  4. Decidir donde viven los objetos.
+     Si siguen siendo un catalogo fijo, versionar items.db o sustituirlo
+     por un seed en codigo o JSON que si este en el repositorio.
+     No depender de un asset invisible.
+
+  5. Si el proyecto nuevo debe evolucionar sin reloj, hace falta un motor
+     que este codigo no tiene: comparar UserCharacter con
+     PossibleTransformations y resolver empates, personaje bloqueado (14/15)
+     y temporizador. Hoy esa regla solo existe dentro del dispositivo.
+
+  6. Normalizar unidades de tiempo en la importacion (minutos en todos lados)
+     y sustituir 65535 y 14 por valores con nombre, antes de construir
+     logica nueva encima.
+
+  7. Guardar tambien el nombre en texto cuando el BIN lo traiga, y conservar
+     el sprite. El sprite solo no alcanza para busqueda, exportes legibles
+     ni un cliente que no sea Android.
+
+  8. Aislar la red de batallas detras de una interfaz.
+     El ciclo local (BIN, NFC, dex, objetos, almacenamiento) no debe
+     arrastrar Retrofit, los hosts en claro ni el login de Nacatech.
+     Si se conserva la batalla online, pasar esos hosts a HTTPS y sacar
+     los tokens del codigo de UI.
+
+  9. Registrar en el manifiesto solo las piezas companion que se vayan a usar,
+     o no copiarlas. CardImportProvider, las Activities companion y el
+     servicio Wearable estan a medias.
+
+  10. Esquema Room: exportSchema = true, una migracion por version, indice
+      unico de carta, y tests del importador con un BIN pequeno de fixture
+      (sin redistribuir cartas comerciales completas).
+
+  11. No copiar BattlesScreen, los ControllerImpl ni la navegacion.
+      Reescribir la UI sobre los repositorios.
+
+  12. Secretos NFC: seguir el patron actual (importar, validar con vector
+      de prueba, guardar en DataStore) mientras el hardware lo exija.
+      Aislarlo del catalogo. Documentar contra que build del APK oficial
+      fueron medidos los offsets, porque un APK nuevo rompe el lector.
+
+================================================================================
+11. RESUMEN EJECUTIVO
+================================================================================
+
+VBHelper es un cliente Android local para la serie Vital Bracelet.
+Su valor reutilizable esta en el catalogo que construye a partir de un BIN
+DiM/BEM y en el puente NFC/VitalWear hacia un ejemplar con stats.
+
+DiM y BEM comparten DimReader y la misma base Room. Se distinguen por
+isBEm, por el desplazamiento de la tabla de sprites (10 frente a 54),
+por las unidades del temporizador de evolucion, por el jefe de aventura
+(BEM tiene BP) y por las fusiones (solo DiM). El personaje del jugador
+se guarda aparte, con un sidecar VB (misiones especiales) o BE (entrenamiento,
+habilidad, objeto activo).
+
+Lo que no esta en el repositorio y el producto necesita: el asset items.db,
+los BIN del usuario, el APK oficial del que salen las claves NFC, y —para
+batallas— dos servidores HTTP de terceros. La evolucion, la aventura de
+carta y el ganador del PVP no se calculan aqui.
+
+Fin del informe.

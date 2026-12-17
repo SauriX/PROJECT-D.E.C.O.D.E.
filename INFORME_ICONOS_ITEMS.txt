@@ -1,0 +1,195 @@
+INFORME — ICONOS DE ITEMS
+Proyecto: vbhelper / DigimonLink
+Modulo: :app
+Fuente: codigo del repositorio. items.db no se modifico.
+
+Hay dos sistemas de imagen distintos. Los iconos de items no usan el de los Digimon.
+
+  Items: vectores XML en res/drawable, elegidos por un entero.
+  Digimon y cartas: filas Sprite y BitmapData.getBitmap(). No intervienen en los items.
+
+
+1. DE DONDE SALEN LOS ICONOS ORIGINALES
+--------------------------------------------------------------------------------
+
+La imagen no esta en la base. Items.itemIcon es un entero. La interfaz lo
+traduce a un drawable.
+
+Archivo: app/src/main/assets/items.db
+Apertura: DefaultAppContainer, Room.databaseBuilder(...).createFromAsset("items.db")
+Columna: AppDatabase.MIGRATION_1_2 crea Items con itemIcon INTEGER NOT NULL.
+Campo Room: Items.itemIcon
+  app/src/main/java/com/github/nacabaro/vbhelper/domain/items/Items.kt
+Modelo de consulta: ItemDtos.ItemsWithQuantities.itemIcon
+
+Ese entero es el codigo de efecto que usa ItemsScreenControllerImpl.applyItem.
+No es un id de R.drawable.
+
+
+2. UBICACION
+--------------------------------------------------------------------------------
+
+Directorio: app/src/main/res/drawable/
+
+Icono principal, segun Items.itemIcon:
+
+  itemIcon  ItemTypes                         Archivo
+  --------  --------------------------------  ----------------------------
+  1         PPTraining                        baseline_agility_24.xml
+  2         HPTraining                        baseline_shield_24.xml
+  3         APTraining                        baseline_attack_24.xml
+  4         BPTraining                        baseline_trophy_24.xml
+  5         AllTraining                       baseline_arrow_up_24.xml
+  6         EvoTimer                          baseline_timer_24.xml
+  7         LimitTimer                        baseline_rank_24.xml
+  8         Vitals                            baseline_vitals_24.xml
+  otro      sin rama                          baseline_question_mark_24.xml
+
+Los codigos 9 a 16 son las misiones especiales (Step8k hasta Win4).
+getIconResource no tiene rama para ellos, asi que usan
+baseline_question_mark_24.xml.
+
+Encima del icono principal se dibuja una segunda imagen. Sale de
+Items.itemLength, no de itemIcon. La funcion getLengthResource, en el mismo
+archivo, hace este mapa:
+
+  itemLength   Archivo
+  -----------  --------------------------------
+  15           baseline_15_min_timer.xml
+  30           baseline_30_min_timer.xml
+  60           baseline_60_min_timer.xml
+  -60          baseline_60_min_timer.xml
+  300          baseline_5_hour_timer.xml
+  600          baseline_10_hour_timer.xml
+  -720         baseline_12_hour_timer.xml
+  -1440        baseline_24_hour_timer.xml
+  6000         baseline_reset_24.xml
+  1000         baseline_single_arrow_up.xml
+  2500         baseline_double_arrow_up.xml
+  5000         baseline_triple_arrow_up.xml
+  9999         baseline_health_24.xml
+  -500         baseline_single_arrow_down.xml
+  -1000        baseline_double_arrow_down.xml
+  -2500        baseline_triple_arrow_down.xml
+  -9999        baseline_reset_24.xml
+  otro         baseline_question_mark_24.xml
+
+En app/src/main/res no hay PNG, WebP ni JPEG.
+mipmap-anydpi-v26/ic_launcher.xml y ic_launcher_round.xml son el icono de
+la aplicacion. Las pantallas de items no los usan.
+
+
+3. FORMATO Y NOMBRES
+--------------------------------------------------------------------------------
+
+Son XML vectorial (<vector>), 24 dp por 24 dp.
+El nombre empieza por baseline_ y describe el simbolo.
+Ejemplos: baseline_attack_24.xml, baseline_60_min_timer.xml.
+
+No hay hoja de sprites de items ni carpeta de bitmaps de items.
+
+
+4. QUE NO SON
+--------------------------------------------------------------------------------
+
+No son ids de drawable guardados en la base.
+No son blobs dentro de items.db.
+No son recortes de una hoja de sprites.
+
+Los sprites de carta y de Digimon son otro sistema: filas Sprite y
+BitmapData.getBitmap(). Ese sistema no pinta los items.
+
+
+5. COMO UN IDENTIFICADOR LLEGA A LA IMAGEN
+--------------------------------------------------------------------------------
+
+1. Room lee Items.itemIcon en ItemDtos.ItemsWithQuantities.itemIcon.
+2. getIconResource(index: Int), en
+   app/src/main/java/com/github/nacabaro/vbhelper/screens/itemsScreen/ItemIcons.kt,
+   devuelve un id de R.drawable.
+3. La pantalla lo carga con painterResource.
+
+getLengthResource(index: Int) hace lo mismo con la insignia de duracion o
+cantidad.
+
+Las pantallas de inicio no dibujan el icono del item. UnifiedHomeScreen
+.getItemTypeName, y el mismo when en BEBEmHomeScreen y BEDiMHomeScreen,
+usan los codigos 1 a 5 como texto del efecto de entrenamiento activo.
+
+
+6. QUIEN CARGA Y DIBUJA LOS ICONOS
+--------------------------------------------------------------------------------
+
+  getIconResource       Traduce itemIcon a un drawable.
+  getLengthResource     Traduce itemLength a la insignia.
+  ItemElement           Celda del inventario y de la tienda. Dibuja las dos.
+  ItemDialog            Dialogo del item. Dibuja las dos.
+  ObtainedItemDialog    Dialogo de recompensa. Dibuja las dos.
+
+ItemsScreen solo cambia entre MyItems e ItemsStore. Esas pantallas pasan
+el item a ItemElement y a ItemDialog.
+
+Ruta de las tres pantallas:
+  app/src/main/java/com/github/nacabaro/vbhelper/screens/itemsScreen/
+
+
+7. COMO AGREGAR UN ICONO A UN ITEM PROPIO
+--------------------------------------------------------------------------------
+
+Agregar un vector, u otro drawable, en app/src/main/res/drawable/.
+Apuntar el composable del item a ese recurso.
+
+Para EVO, reemplazar el cuerpo de EvoTextIcon en ItemIcons.kt.
+No escribir el item nuevo en items.db.
+No reutilizar los codigos de efecto 1 a 16 para buscar la imagen: esos
+codigos tambien eligen el comportamiento en applyItem.
+
+Para cambiar la imagen de un item que ya esta en el catalogo, cambiar la
+rama de getIconResource que corresponde a su itemIcon actual. No hace falta
+una columna nueva. Sustituir el XML en la ruta actual tambien cambia la
+imagen sin tocar la base.
+
+
+8. ICONOS PROPIOS SIN MODIFICAR items.db
+--------------------------------------------------------------------------------
+
+Si. EVO esta definido en CustomItemCatalog y no es una fila de Items.
+
+  Id: -1 (CustomItemCatalog.EVO_ID)
+  itemIcon: Int.MIN_VALUE (CustomItemCatalog.EVO_ICON_CODE)
+
+ItemElement e ItemDialog llaman a CustomItemCatalog.isEvolution antes de
+getIconResource, asi que ese valor no se usa como codigo de efecto.
+MyItems pone este objeto delante de las filas que el usuario ya tiene.
+La tienda sigue siendo ItemDao.getAllItems() y no incluye a EVO.
+
+Archivo: app/src/main/java/com/github/nacabaro/vbhelper/screens/itemsScreen/CustomItemCatalog.kt
+
+
+9. LIMITES
+--------------------------------------------------------------------------------
+
+getIconResource solo tiene imagen distinta para los codigos 1 a 8.
+Los codigos 9 a 16 comparten el signo de interrogacion.
+
+La insignia y la imagen principal son independientes. Cambiar la principal
+no cambia la insignia.
+
+painterResource espera un recurso drawable. Las pantallas originales no
+cargan una ruta de archivo, una hoja de sprites ni un blob de la base.
+
+La marca actual de EVO es texto, no un drawable. Ver el apartado siguiente.
+
+
+ICONO TEMPORAL DE EVO
+--------------------------------------------------------------------------------
+
+EvoTextIcon escribe las letras EVO con MaterialTheme.typography.titleMedium,
+en negrita y con el color primario.
+
+ItemElement e ItemDialog lo usan en lugar de painterResource cuando el id
+del item es CustomItemCatalog.EVO_ID. En ese item no se dibuja la insignia
+de itemLength.
+
+Es un sustituto. Un grafico posterior reemplaza solo el cuerpo de
+EvoTextIcon. El id del catalogo y el flujo del editor pueden quedarse igual.

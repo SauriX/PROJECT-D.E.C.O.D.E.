@@ -7,6 +7,7 @@ import androidx.room.Room
 import com.github.nacabaro.vbhelper.database.AppDatabase
 import com.github.nacabaro.vbhelper.di.AppContainer
 import com.github.nacabaro.vbhelper.source.CurrencyRepository
+import com.github.nacabaro.vbhelper.source.CustomItemInventory
 import com.github.nacabaro.vbhelper.source.DataStoreSecretsRepository
 import com.github.nacabaro.vbhelper.companion.validation.ValidatedCardManager
 import com.github.nacabaro.vbhelper.companion.logs.CompanionLogService
@@ -15,6 +16,7 @@ import com.github.nacabaro.vbhelper.source.proto.Secrets
 
 private const val SECRETS_DATA_STORE_NAME = "secrets.pb"
 private const val USER_PREFERENCES_NAME = "user_preferences"
+private const val CUSTOM_ITEMS_NAME = "custom_items"
 val Context.secretsStore: DataStore<Secrets> by dataStore(
     fileName = SECRETS_DATA_STORE_NAME,
     serializer = SecretsSerializer
@@ -22,6 +24,10 @@ val Context.secretsStore: DataStore<Secrets> by dataStore(
 
 val Context.currencyStore: DataStore<Preferences> by preferencesDataStore(
     name = USER_PREFERENCES_NAME
+)
+
+val Context.customItemStore: DataStore<Preferences> by preferencesDataStore(
+    name = CUSTOM_ITEMS_NAME
 )
 
 class DefaultAppContainer(private val context: Context) : AppContainer {
@@ -40,6 +46,8 @@ class DefaultAppContainer(private val context: Context) : AppContainer {
     override val dataStoreSecretsRepository = DataStoreSecretsRepository(context.secretsStore)
 
     override val currencyRepository = CurrencyRepository(context.currencyStore)
+
+    override val customItemInventory = CustomItemInventory(context.customItemStore)
 
     override val validatedCardManager by lazy {
         ValidatedCardManager(db.validatedCardDao())

@@ -28,23 +28,32 @@ fun ItemElement(
             .aspectRatio(1f)
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            Icon(
-                painter = painterResource(id = getIconResource(item.itemIcon)),
-                contentDescription = null,
-                modifier = Modifier
-                    .size(96.dp)
-                    .align(Alignment.Center)
-                    .padding(16.dp)
-            )
-            Icon(
-                painter = painterResource(id = getLengthResource(item.itemLength)),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.surfaceTint,
-                modifier = Modifier
-                    .size(48.dp)
-                    .align(Alignment.TopStart)
-                    .padding(8.dp)
-            )
+            if (CustomItemCatalog.isEvolution(item.id)) {
+                EvoTextIcon(
+                    modifier = Modifier
+                        .size(96.dp)
+                        .align(Alignment.Center)
+                        .padding(16.dp)
+                )
+            } else {
+                Icon(
+                    painter = painterResource(id = getIconResource(item.itemIcon)),
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(96.dp)
+                        .align(Alignment.Center)
+                        .padding(16.dp)
+                )
+                Icon(
+                    painter = painterResource(id = getLengthResource(item.itemLength)),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.surfaceTint,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .align(Alignment.TopStart)
+                        .padding(8.dp)
+                )
+            }
         }
     }
 }

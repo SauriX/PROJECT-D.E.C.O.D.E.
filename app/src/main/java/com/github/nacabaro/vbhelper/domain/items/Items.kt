@@ -7,7 +7,8 @@ enum class ItemType {
     VBITEM,
     BEITEM,
     UNIVERSAL,
-    SPECIALMISSION
+    SPECIALMISSION,
+    CUSTOM
 }
 
 @Entity

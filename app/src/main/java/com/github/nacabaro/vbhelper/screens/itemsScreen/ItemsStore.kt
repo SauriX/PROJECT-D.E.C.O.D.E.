@@ -39,7 +39,16 @@ fun ItemsStore(
 ) {
     val application = LocalContext.current.applicationContext as VBHelper
     val itemsRepository = ItemsRepository(application.container.db)
-    val myItems by itemsRepository.getAllItems().collectAsState(emptyList())
+    val catalogItems by itemsRepository.getAllItems().collectAsState(emptyList())
+    val evoQuantity by application.container.customItemInventory.evoQuantity.collectAsState(0)
+    val evolutionItem = CustomItemCatalog.evolutionItem(
+        name = stringResource(R.string.item_evo_name),
+        description = stringResource(R.string.item_evo_description),
+        quantity = evoQuantity,
+    )
+    val myItems = listOf(evolutionItem) + catalogItems.filter { item ->
+        !CustomItemCatalog.isEvolution(item.id)
+    }
 
     var selectedElementIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -96,16 +105,20 @@ fun ItemsStore(
         ItemDialog(
             item = myItems[selectedElementIndex!!],
             onClickPurchase = {
+                val selectedItem = myItems[selectedElementIndex!!]
                 scope.launch {
+                    val message = if (CustomItemCatalog.isEvolution(selectedItem.id)) {
+                        application.container.customItemInventory.purchaseEvo(currencyRepository)
+                    } else {
+                        purchaseItem(
+                            application.container.db,
+                            selectedItem,
+                            currencyRepository
+                        )
+                    }
                     Toast.makeText(
                         application.applicationContext,
-                        application.getString(
-                            purchaseItem(
-                                application.container.db,
-                                myItems[selectedElementIndex!!],
-                                currencyRepository
-                            )
-                        ),
+                        application.getString(message),
                         Toast.LENGTH_SHORT
                     ).show()
                 }

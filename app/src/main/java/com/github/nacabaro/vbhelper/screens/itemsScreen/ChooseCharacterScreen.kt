@@ -19,6 +19,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavController
 import com.github.nacabaro.vbhelper.components.CharacterEntry
 import com.github.nacabaro.vbhelper.components.TopBanner
+import com.github.nacabaro.vbhelper.diagnostics.CrashDebugLog
 import com.github.nacabaro.vbhelper.di.VBHelper
 import com.github.nacabaro.vbhelper.domain.items.ItemType
 import com.github.nacabaro.vbhelper.dtos.CharacterDtos
@@ -47,27 +48,57 @@ fun ChooseCharacterScreen(
 
     LaunchedEffect(storageRepository) {
         coroutineScope.launch {
-            selectedItem = storageRepository.getItem(itemId)
-            when (selectedItem?.itemType) {
-                ItemType.BEITEM -> {
-                    characterList.value = storageRepository.getBECharacters()
-                }
-                ItemType.VBITEM -> {
-                    characterList.value = storageRepository.getVBCharacters()
-                }
-                ItemType.SPECIALMISSION-> {
-                    characterList.value = storageRepository.getVBCharacters()
-                }
-                else -> {
-                    characterList.value = storageRepository.getAllCharacters().first()
+            if (CustomItemCatalog.isEvolution(itemId)) {
+                val owned = application.container.customItemInventory.evoQuantity.first()
+                selectedItem = CustomItemCatalog.evolutionItem(
+                    name = application.getString(R.string.item_evo_name),
+                    description = application.getString(R.string.item_evo_description),
+                    quantity = owned,
+                )
+                characterList.value = storageRepository.getAllCharacters().first()
+            } else {
+                selectedItem = storageRepository.getItem(itemId)
+                when (selectedItem?.itemType) {
+                    ItemType.BEITEM -> {
+                        characterList.value = storageRepository.getBECharacters()
+                    }
+                    ItemType.VBITEM -> {
+                        characterList.value = storageRepository.getVBCharacters()
+                    }
+                    ItemType.SPECIALMISSION-> {
+                        characterList.value = storageRepository.getVBCharacters()
+                    }
+                    else -> {
+                        characterList.value = storageRepository.getAllCharacters().first()
+                    }
                 }
             }
         }
     }
 
     LaunchedEffect (selectedCharacter) {
-        if (selectedCharacter != null) {
-            itemsScreenController.applyItem(itemId, selectedCharacter!!) {
+        val characterToUse = selectedCharacter ?: return@LaunchedEffect
+        if (CustomItemCatalog.isEvolution(itemId)) {
+            val owned = application.container.customItemInventory.evoQuantity.first()
+            if (owned <= 0) {
+                selectedCharacter = null
+                return@LaunchedEffect
+            }
+            CrashDebugLog.operation(
+                context = application,
+                event = "Editor opening requested",
+                phase = "opening",
+                characterId = characterToUse,
+                deviceType = null,
+                detail = "EVO item",
+                screen = "Items",
+            )
+            navController.navigate(
+                "EditDigimon/$characterToUse?fromEvo=true"
+            )
+            selectedCharacter = null
+        } else {
+            itemsScreenController.applyItem(itemId, characterToUse) {
                 Toast.makeText(
                     application.applicationContext,
                     application.getString(R.string.choose_character_item_applied),

@@ -32,7 +32,22 @@ fun MyItems(
 ) {
     val application = LocalContext.current.applicationContext as VBHelper
     val itemsRepository = ItemsRepository(application.container.db)
-    val myItems by itemsRepository.getUserItems().collectAsState(emptyList())
+    val ownedItems by itemsRepository.getUserItems().collectAsState(emptyList())
+    val evoQuantity by application.container.customItemInventory.evoQuantity.collectAsState(0)
+    val evoName = stringResource(R.string.item_evo_name)
+    val evoDescription = stringResource(R.string.item_evo_description)
+    val myItems = buildList {
+        if (evoQuantity > 0) {
+            add(
+                CustomItemCatalog.evolutionItem(
+                    name = evoName,
+                    description = evoDescription,
+                    quantity = evoQuantity,
+                )
+            )
+        }
+        addAll(ownedItems.filter { item -> !CustomItemCatalog.isEvolution(item.id) })
+    }
 
     var selectedElementIndex by remember { mutableStateOf<Int?>(null) }
 
@@ -65,13 +80,14 @@ fun MyItems(
             ItemDialog(
                 item = myItems[selectedElementIndex!!],
                 onClickUse = {
+                    val selectedItem = myItems[selectedElementIndex!!]
                     navController
                         .navigate(
                             NavigationItems
                                 .ApplyItem.route
                                 .replace(
                                     "{itemId}",
-                                    myItems[selectedElementIndex!!].id.toString()
+                                    selectedItem.id.toString()
                                 )
                         )
                     selectedElementIndex = null

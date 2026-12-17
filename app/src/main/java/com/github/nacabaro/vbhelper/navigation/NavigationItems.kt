@@ -93,6 +93,18 @@ sealed class NavigationItems(
         R.string.nav_adventure
     )
 
+    object EditDigimon : NavigationItems(
+        "EditDigimon/{characterId}?fromEvo={fromEvo}",
+        R.drawable.baseline_edit_24,
+        R.string.storage_edit_digimon
+    )
+
+    object EditorDiagnostics : NavigationItems(
+        "EditorDiagnostics",
+        R.drawable.baseline_settings_24,
+        R.string.diagnostics_title
+    )
+
     object Credits : NavigationItems(
         "Credits",
         R.drawable.baseline_data_24,

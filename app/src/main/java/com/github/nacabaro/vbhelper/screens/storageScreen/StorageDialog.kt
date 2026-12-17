@@ -44,7 +44,7 @@ fun StorageDialog(
     onClickDelete: () -> Unit,
     onSendToBracelet: () -> Unit,
     onClickSetActive: () -> Unit,
-    onClickSendToAdventure: (time: Long) -> Unit
+    onClickSendToAdventure: (time: Long) -> Unit,
 ) {
     val coroutineScope = rememberCoroutineScope()
     val application = LocalContext.current.applicationContext as VBHelper

@@ -414,4 +414,34 @@ object CharacterDtos {
             return result
         }
     }
+
+    data class CharacterCardContext(
+        val cardId: Long,
+        val cardName: String,
+        val bemCard: Boolean,
+        val speciesId: Long,
+    )
+
+    class OutgoingEvolution(
+        val evolutionId: Long,
+        val fromCharaId: Long,
+        val toCharaId: Long,
+        val cardId: Long,
+        val stage: Int,
+        val attribute: NfcCharacter.Attribute,
+        val charaIndex: Int,
+        val spriteIdle: ByteArray,
+        val spriteWidth: Int,
+        val spriteHeight: Int,
+        val nameSprite: ByteArray,
+        val nameWidth: Int,
+        val nameHeight: Int,
+        val requiredVitals: Int,
+        val requiredTrophies: Int,
+        val requiredBattles: Int,
+        val requiredWinRate: Int,
+        val changeTimerHours: Int,
+        val requiredAdventureLevelCompleted: Int,
+        val bemCard: Boolean,
+    )
 }

@@ -147,16 +147,18 @@ class ToNfcConverter(
             NfcCharacter.DailyVitals(0u, 0u, 0u, 0u)
         }
 
-        vitalsHistory.mapIndexed { index, historyElement ->
+        // The protocol requires exactly 7 daily-vital slots. Extra rows stay in
+        // the database; they are not deleted and they are not sent.
+        vitalsHistory.take(nfcVitalsHistory.size).forEachIndexed { index, historyElement ->
             var actualYear = 0
             if (historyElement.year != 2000) {
                 actualYear = historyElement.year
             }
-             nfcVitalsHistory[index] = NfcCharacter.DailyVitals(
+            nfcVitalsHistory[index] = NfcCharacter.DailyVitals(
                 day = historyElement.day.toUByte(),
                 month = historyElement.month.toUByte(),
                 year = actualYear.toUShort(),
-                vitalsGained = vitalsHistory[index].vitalPoints.toUShort()
+                vitalsGained = historyElement.vitalPoints.toUShort()
             )
         }
 
@@ -279,7 +281,13 @@ class ToNfcConverter(
         transformationArray: Array<NfcCharacter.Transformation>,
         length: Int
     ): Array<NfcCharacter.Transformation> {
-        if (transformationArray.size >= 8) {
+        // VB needs 9 slots and BE needs 8. The previous check returned any
+        // history of 8 or more unchanged, so a VB character with exactly 8
+        // recorded transformations was sent with 8 slots and the library
+        // rejected it. Pad up to the requested length. Never drop entries:
+        // a history longer than the protocol allows is left intact and the
+        // existing validation still refuses the write.
+        if (transformationArray.size >= length) {
             return transformationArray
         }
 

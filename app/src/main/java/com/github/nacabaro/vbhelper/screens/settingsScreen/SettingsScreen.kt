@@ -98,6 +98,14 @@ fun SettingsScreen(
             ) {
                 settingsScreenController.onClickImportDatabase()
             }
+
+            SettingsSection(title = stringResource(R.string.settings_section_diagnostics))
+            SettingsEntry(
+                title = stringResource(R.string.diagnostics_title),
+                description = stringResource(R.string.diagnostics_settings_desc)
+            ) {
+                navController.navigate(NavigationItems.EditorDiagnostics.route)
+            }
         }
     }
 }

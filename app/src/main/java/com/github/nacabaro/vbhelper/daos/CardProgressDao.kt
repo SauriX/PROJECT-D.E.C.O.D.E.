@@ -27,6 +27,9 @@ interface CardProgressDao {
     @Query("SELECT currentStage FROM CardProgress WHERE cardId = :cardId LIMIT 1")
     fun getCardProgressSync(cardId: Long): Int?
 
+    @Query("SELECT currentStage FROM CardProgress WHERE cardId = :cardId LIMIT 1")
+    suspend fun getCardProgressOrNull(cardId: Long): Int?
+
     @Insert
     fun insertCardProgress(cardProgress: CardProgress)
 }
